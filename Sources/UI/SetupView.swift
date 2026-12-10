@@ -8,55 +8,53 @@ struct SetupView<ClientIDField: View>: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Bring your own Spotify app")
-                        .font(.system(size: 23, weight: .black, design: .rounded))
+                        .font(.system(size: 24, weight: .bold))
+                        .tracking(-0.5)
                         .foregroundStyle(Color.ink)
 
-                    Text("Create a Spotify developer app, add the redirect below, then paste its Client ID here. The value stays local to this Mac.")
+                    Text("Create a Spotify developer app, add the redirect below, then paste its Client ID here. It stays on this Mac.")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(Color.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                VStack(alignment: .leading, spacing: 12) {
-                    SetupStep(number: "1", title: "Spotify redirect URI", detail: viewModel.redirectURI, emphasis: true)
-                    SetupStep(number: "2", title: "Allowed API", detail: "Enable Spotify Web API for the app.")
-                    SetupStep(number: "3", title: "Paste Client ID", detail: "Client secret is not used and should never be stored here.")
+                VStack(alignment: .leading, spacing: 14) {
+                    SetupStep(number: "1", title: "Add this redirect URI", detail: viewModel.redirectURI, isCode: true)
+                    SetupStep(number: "2", title: "Enable the Web API", detail: "Tick Spotify Web API in the app’s settings.")
+                    SetupStep(number: "3", title: "Paste the Client ID", detail: "Not the client secret. Spotlightify never uses it.")
                 }
 
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Spotify Client ID")
-                        .font(.system(size: 12, weight: .black))
-                        .foregroundStyle(Color.inkSecondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Client ID")
+                        .font(.system(size: 12, weight: .bold))
                         .textCase(.uppercase)
-                        .tracking(1.3)
+                        .tracking(0.8)
+                        .foregroundStyle(Color.ink)
 
                     clientIDField()
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 14)
-                        .modifier(NativeGlassBackground(cornerRadius: 18))
+                        .padding(.horizontal, 18)
+                        .frame(height: 44)
+                        .overlay(Capsule(style: .circular).strokeBorder(Color.ink, lineWidth: 1.5))
                 }
 
-                HStack(spacing: 12) {
-                    Button("Save Client ID") {
+                HStack(spacing: 10) {
+                    MapCapsule(title: "Save Client ID", symbol: "checkmark", fill: .sun, help: "Save the Client ID") {
                         viewModel.saveClientID()
                     }
-                    .modifier(NativeGlassButtonStyle(prominent: true))
-                    .controlSize(.large)
-                    .font(.system(size: 14, weight: .bold))
 
                     if viewModel.hasSavedClientID {
-                        Button("Clear Saved Setup") {
+                        Button("Clear saved setup") {
                             viewModel.clearConfiguration()
                         }
-                        .modifier(NativeGlassButtonStyle())
-                        .controlSize(.large)
-                        .font(.system(size: 14, weight: .bold))
+                        .buttonStyle(OutlineCapsuleStyle())
                     }
                 }
             }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
         }
         .scrollIndicators(.hidden)
     }
@@ -66,44 +64,27 @@ private struct SetupStep: View {
     let number: String
     let title: String
     let detail: String
-    var emphasis = false
+    var isCode = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: 12) {
             Text(number)
-                .font(.system(size: 12, weight: .bold, design: .rounded))
-                .foregroundStyle(Color.ink)
-                .frame(width: 28, height: 28)
-                .background(
-                    Circle()
-                        .fill(Color.overlayInk.opacity(0.055))
-                )
-                .overlay(
-                    Circle()
-                        .stroke(Color.separator, lineWidth: 1)
-                )
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(Color.capsuleInk)
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(Color.pond))
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 14, weight: .black))
-                    .foregroundStyle(Color.inkSecondary)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Color.ink)
 
                 Text(detail)
-                    .font(.system(size: emphasis ? 13 : 14, weight: emphasis ? .bold : .medium, design: emphasis ? .monospaced : .default))
-                    .foregroundStyle(emphasis ? Color.inkSecondary : Color.inkMuted)
+                    .font(.system(size: 13, weight: isCode ? .semibold : .medium, design: isCode ? .monospaced : .default))
+                    .foregroundStyle(isCode ? Color.ink : Color.inkMuted)
                     .textSelection(.enabled)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color.overlayInk.opacity(0.026))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.overlayInk.opacity(0.065), lineWidth: 1)
-        )
     }
 }
 
@@ -113,15 +94,30 @@ struct AuthenticationPrompt: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            PanelEmptyState(title: "Connect Spotify", subtitle: message)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Connect Spotify")
+                    .font(.system(size: 24, weight: .bold))
+                    .tracking(-0.5)
+                    .foregroundStyle(Color.ink)
+                Text(message)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Color.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
-            Button(viewModel.loginInProgress ? "Waiting For Spotify..." : "Login / Reconnect") {
+            MapCapsule(
+                title: viewModel.loginInProgress ? "Waiting for Spotify…" : "Sign in with Spotify",
+                symbol: "arrow.right",
+                fill: .sun,
+                help: "Opens Spotify sign-in in your browser"
+            ) {
                 viewModel.requestLogin()
             }
-            .modifier(NativeGlassButtonStyle(prominent: true))
             .disabled(viewModel.loginInProgress)
-            .controlSize(.large)
-            .font(.system(size: 14, weight: .bold))
+
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }

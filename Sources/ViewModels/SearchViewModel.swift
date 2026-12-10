@@ -97,6 +97,7 @@ final class SearchViewModel: ObservableObject {
     var onPlayRequested: ((PlaybackTarget, String) async -> Void)?
     var onQueueRequested: (([String], String) async -> Void)?
     var onSeekRequested: ((Int) async -> Void)?
+    var onTransportRequested: ((TransportAction) -> Void)?
     var onLoginRequested: (() -> Void)?
     var onSaveClientIDRequested: ((String) -> Void)?
     var onClearConfigurationRequested: (() -> Void)?
@@ -120,6 +121,14 @@ final class SearchViewModel: ObservableObject {
     nonisolated static let localEventTrustWindow: TimeInterval = 6
     private static let staleRefreshAttempts = 4
     private static let staleRefreshDelay: Duration = .milliseconds(750)
+    /// When the shown position last came from something fresher than the Web API: a seek we
+    /// sent, or a broadcast from the desktop app. API reads right after that often still carry
+    /// the old position, so for a few seconds they don't get to move it.
+    private var trustedPositionAt: Date?
+    nonisolated static let positionTrustWindow: TimeInterval = 4
+    /// Roughly how long Spotify takes to act on a seek, so the bar holds still until then.
+    private static let expectedSeekDelay: TimeInterval = 0.3
+    private var lastRequestedSeekMs: Int?
     private var recentTask: Task<Void, Never>?
     private var queueTask: Task<Void, Never>?
     private var messageClearTask: Task<Void, Never>?
@@ -522,13 +531,47 @@ final class SearchViewModel: ObservableObject {
 
     func requestSeek(to positionMS: Int) {
         let position = max(0, positionMS)
-        // Move the bar immediately; the refresh after the seek confirms it.
+        lastRequestedSeekMs = position
+        // Move the bar immediately, holding it at the target until Spotify has likely seeked.
         if case .showing(let summary) = nowPlayingState {
-            nowPlayingState = .showing(summary.with(progressMs: position, sampledAt: Date()))
+            let now = Date()
+            nowPlayingState = .showing(summary.with(
+                progressMs: position,
+                sampledAt: now.addingTimeInterval(Self.expectedSeekDelay)
+            ))
+            trustedPositionAt = now
         }
         Task {
             await onSeekRequested?(position)
         }
+    }
+
+    enum TransportAction {
+        case playPause
+        case next
+        case previous
+    }
+
+    func requestTransport(_ action: TransportAction) {
+        // Flip play state right away; Spotify's own broadcast confirms it a moment later.
+        if action == .playPause, case .showing(let summary) = nowPlayingState {
+            let now = Date()
+            nowPlayingState = .showing(summary.with(
+                isPlaying: !summary.isPlaying,
+                progressMs: summary.progressMs(at: now),
+                sampledAt: now
+            ))
+        }
+        onTransportRequested?(action)
+    }
+
+    /// Spotify accepted the seek, so playback restarts from the target about now.
+    func seekSucceeded(at positionMS: Int) {
+        // A newer seek has already moved the bar.
+        guard lastRequestedSeekMs == max(0, positionMS), case .showing(let summary) = nowPlayingState else { return }
+        let now = Date()
+        nowPlayingState = .showing(summary.with(progressMs: max(0, positionMS), sampledAt: now))
+        trustedPositionAt = now
     }
 
     func retrySearchIfNeeded() {
@@ -620,10 +663,16 @@ final class SearchViewModel: ObservableObject {
                         resolved = fetched
                     }
 
-                    guard let summary = resolved else {
+                    guard let fetchedSummary = resolved else {
                         nowPlayingState = .hidden
                         return
                     }
+                    let summary = Self.keepingTrustedPosition(
+                        fetchedSummary,
+                        shown: nowPlayingState,
+                        trustedAt: trustedPositionAt,
+                        now: Date()
+                    )
                     nowPlayingState = .showing(summary)
                     // The heart is only visible in the panel, so don't spend a request on it otherwise.
                     if isPresented {
@@ -681,6 +730,9 @@ final class SearchViewModel: ObservableObject {
     /// Shows what the desktop app reported: updates play state and position in place for the
     /// current track, or replaces the summary (without artwork or device) for a new one.
     private func showLocalPlayback(_ event: SpotifyPlayerEvent, at now: Date) {
+        if event.positionMs != nil {
+            trustedPositionAt = now
+        }
         if case .showing(let summary) = nowPlayingState, isShowingTrack(event.trackURI) {
             nowPlayingState = .showing(summary.with(
                 isPlaying: event.state == .playing,
@@ -729,6 +781,24 @@ final class SearchViewModel: ObservableObject {
         let elapsedMs = localIsPlaying ? max(0, Int(now.timeIntervalSince(local.receivedAt) * 1_000)) : 0
         let position = local.event.positionMs.map { $0 + elapsedMs } ?? fetched.progressMs(at: now)
         return .accept(fetched.with(isPlaying: localIsPlaying, progressMs: position, sampledAt: now))
+    }
+
+    /// Keeps the shown position over a Web API read of the same track when the shown one came
+    /// from a seek or a desktop broadcast moments ago; everything else comes from the read.
+    nonisolated static func keepingTrustedPosition(
+        _ fetched: NowPlayingSummary,
+        shown: NowPlayingState,
+        trustedAt: Date?,
+        now: Date
+    ) -> NowPlayingSummary {
+        guard let trustedAt,
+              now.timeIntervalSince(trustedAt) < positionTrustWindow,
+              case .showing(let current) = shown,
+              current.trackURI != nil,
+              current.trackURI == fetched.trackURI,
+              let position = current.progressMs(at: now)
+        else { return fetched }
+        return fetched.with(progressMs: position, sampledAt: now)
     }
 
     func refreshQueueAfterPlaybackChange() {

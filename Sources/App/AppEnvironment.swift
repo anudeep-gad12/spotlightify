@@ -25,6 +25,7 @@ final class AppEnvironment: ObservableObject {
     let playbackCoordinator: PlaybackCoordinator
     let launchAtLoginManager = LaunchAtLoginManager()
     let searchViewModel: SearchViewModel
+    let lyricsViewModel = LyricsViewModel(client: LyricsClient())
     let playerMonitor = SpotifyPlayerMonitor()
     var updaterController: SPUStandardUpdaterController?
 
@@ -86,6 +87,13 @@ final class AppEnvironment: ObservableObject {
         }
         searchViewModel.onSeekRequested = { [weak self] positionMS in
             await self?.seek(to: positionMS)
+        }
+        searchViewModel.onTransportRequested = { [weak self] action in
+            switch action {
+            case .playPause: self?.playPause()
+            case .next: self?.nextTrack()
+            case .previous: self?.previousTrack()
+            }
         }
         searchViewModel.onLoginRequested = { [weak self] in
             self?.loginReconnect()
@@ -354,6 +362,7 @@ final class AppEnvironment: ObservableObject {
             _ = try await authManager.ensureAuthorized()
             try await performWithAutoLaunch { try await playbackCoordinator.seek(to: positionMS) }
             AppLogger.shared.log("seek succeeded positionMS=\(positionMS)", category: "playback")
+            searchViewModel.seekSucceeded(at: positionMS)
             searchViewModel.refreshNowPlaying()
         } catch {
             AppLogger.shared.log("seek failed positionMS=\(positionMS) error=\(error.localizedDescription)", category: "playback")

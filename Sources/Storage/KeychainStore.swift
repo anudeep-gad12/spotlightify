@@ -20,6 +20,9 @@ struct KeychainStore {
         self.service = service
     }
 
+    /// Updates the saved token in place, adding it only when none exists yet. Deleting and
+    /// re-adding fails for an item another build of the app created: macOS lets that build read
+    /// it but not delete it, and the add then collides with it (errSecDuplicateItem).
     func save(token: SpotifyToken) throws {
         let data = try JSONEncoder().encode(token)
         let query: [String: Any] = [
@@ -28,18 +31,19 @@ struct KeychainStore {
             kSecAttrAccount as String: account
         ]
 
-        SecItemDelete(query as CFDictionary)
-
-        let attributes: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecValueData as String: data
-        ]
-
-        let status = SecItemAdd(attributes as CFDictionary, nil)
-        guard status == errSecSuccess else {
-            throw KeychainError.unexpectedStatus(status)
+        let updateStatus = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        switch updateStatus {
+        case errSecSuccess:
+            return
+        case errSecItemNotFound:
+            var attributes = query
+            attributes[kSecValueData as String] = data
+            let addStatus = SecItemAdd(attributes as CFDictionary, nil)
+            guard addStatus == errSecSuccess else {
+                throw KeychainError.unexpectedStatus(addStatus)
+            }
+        default:
+            throw KeychainError.unexpectedStatus(updateStatus)
         }
     }
 

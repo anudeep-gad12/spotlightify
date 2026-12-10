@@ -5,25 +5,22 @@ struct ColumnHeader: View {
     var meta: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center) {
-                Text(title)
-                    .font(.system(size: 11, weight: .semibold))
-                    .textCase(.uppercase)
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+                .font(.system(size: 12, weight: .bold))
+                .textCase(.uppercase)
+                .tracking(0.8)
+                .foregroundStyle(Color.ink)
 
-                Spacer()
+            Spacer()
 
-                if let meta {
-                    Text(meta)
-                        .font(.system(size: 11, weight: .medium))
-                }
+            if let meta, !meta.isEmpty {
+                Text(meta)
+                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Color.inkMuted)
             }
-            .foregroundStyle(Color.inkMuted)
-
-            Rectangle()
-                .fill(Color.separator.opacity(0.7))
-                .frame(height: 1)
         }
+        .padding(.horizontal, 12)
     }
 }
 
@@ -34,17 +31,28 @@ struct PanelEmptyState: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.lowercased())
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(isError ? Color.orange.opacity(0.95) : Color.inkSecondary)
+            HStack(spacing: 10) {
+                if isError {
+                    Image(systemName: "exclamationmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Color.capsuleInk)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(Color.coral))
+                }
+                Text(title)
+                    .font(.system(size: 19, weight: .bold))
+                    .tracking(-0.4)
+                    .foregroundStyle(Color.ink)
+            }
 
             Text(subtitle)
-                .font(.system(size: 14, weight: .regular))
-                .foregroundStyle(Color.inkFaint)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Color.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.top, 10)
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
     }
 }
 
@@ -54,16 +62,17 @@ struct PanelLoadingState: View {
     var isCompact = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 10) {
             if !title.isEmpty {
-                Text(title.lowercased())
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(Color.inkSecondary)
+                Text(title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.inkMuted)
+                    .padding(.horizontal, 12)
             }
 
             // A scroll view takes exactly the offered width, so placeholders can never widen the panel.
             ScrollView {
-                VStack(spacing: 0) {
+                VStack(spacing: 2) {
                     ForEach(0..<rows, id: \.self) { index in
                         SkeletonTrackRow(index: index, isCompact: isCompact)
                     }
@@ -76,18 +85,33 @@ struct PanelLoadingState: View {
     }
 }
 
+/// A key drawn as a small, quietly filled capsule.
+struct KeyCap: View {
+    let key: String
+
+    init(_ key: String) {
+        self.key = key
+    }
+
+    var body: some View {
+        Text(key)
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(Color.ink)
+            .padding(.horizontal, 7)
+            .frame(minWidth: 24, minHeight: 20)
+            .background(Capsule(style: .circular).fill(Color.ink.opacity(0.08)))
+    }
+}
+
 struct KeyboardHint: View {
     let key: String
     let label: String
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(key)
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(Color.inkSecondary)
-
+        HStack(spacing: 7) {
+            KeyCap(key)
             Text(label)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Color.inkMuted)
         }
     }
@@ -97,7 +121,7 @@ struct KeyboardHint: View {
 struct SelectableList<Item: Identifiable, Row: View>: View {
     let items: [Item]
     let selectedIndex: Int?
-    var spacing: CGFloat = 8
+    var spacing: CGFloat = 4
     let onActivate: @MainActor (Int) -> Void
     @ViewBuilder let row: @MainActor (Int, Item) -> Row
 
@@ -127,36 +151,28 @@ struct SelectableList<Item: Identifiable, Row: View>: View {
     }
 }
 
-/// Shared hover + selection background for result rows.
-private struct RowHighlight: ViewModifier {
-    let isSelected: Bool
-    var cornerRadius: CGFloat = 12
-
-    @State private var isHovered = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        content
-            .background(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(isSelected ? Color.overlayInk.opacity(0.065) : isHovered ? Color.overlayInk.opacity(0.030) : Color.clear)
-            )
-            .onHover { hovering in
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
-                    isHovered = hovering
-                }
-            }
-    }
-}
-
 private struct LikedBadge: View {
+    let isSelected: Bool
     var size: CGFloat = 11
 
     var body: some View {
         Image(systemName: "heart.fill")
-            .font(.system(size: size, weight: .medium))
-            .foregroundStyle(Color.playingDot)
+            .font(.system(size: size, weight: .bold))
+            // Coral reads on water; on the yellow selection the heart turns ink.
+            .foregroundStyle(isSelected ? Color.capsuleInk : Color.coral)
             .accessibilityLabel("Liked")
+    }
+}
+
+/// Marks the song that's playing right now wherever it appears.
+private struct PlayingBadge: View {
+    let isSelected: Bool
+
+    var body: some View {
+        Image(systemName: "waveform")
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(isSelected ? Color.capsuleInk : Color.ink)
+            .accessibilityLabel("Now playing")
     }
 }
 
@@ -166,68 +182,60 @@ struct TrackListRow: View {
     let isSelected: Bool
     var isCompact = false
     var isLiked = false
+    var isPlaying = false
 
     private var track: SpotifyTrack {
         item.track
     }
 
     var body: some View {
-        HStack(spacing: isCompact ? 10 : 16) {
+        HStack(spacing: 12) {
             if !isCompact {
                 Text(String(format: "%02d", index + 1))
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .foregroundStyle(isSelected ? Color.ink : Color.inkFaint)
-                    .frame(width: 28, alignment: .leading)
+                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    .rowForeground(isSelected, muted: true)
+                    .frame(width: 22, alignment: .leading)
             }
 
-            ArtworkImage(url: track.artworkURL, size: 40)
+            ArtworkImage(url: track.artworkURL, size: 38, isCircular: true)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(track.name)
-                    .font(.system(size: 16, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(Color.ink)
+                    .font(.system(size: 15, weight: .semibold))
+                    .rowForeground(isSelected)
                     .lineLimit(1)
 
-                HStack(spacing: 6) {
-                    Text(track.artistLine)
-                        .font(.system(size: 13, weight: .regular))
-                        .foregroundStyle(Color.inkMuted)
-                        .lineLimit(1)
-
-                    if let metadata = item.metadata, !isCompact {
-                        Text("•")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(Color.inkFaint)
-
-                        Text(metadata)
-                            .font(.system(size: 12, weight: .regular))
-                            .foregroundStyle(Color.inkFaint)
-                            .lineLimit(1)
-                    }
-                }
+                Text(subtitle)
+                    .font(.system(size: 12, weight: .medium))
+                    .rowForeground(isSelected, muted: true)
+                    .lineLimit(1)
             }
 
-            Spacer(minLength: isCompact ? 0 : 10)
+            Spacer(minLength: 6)
+
+            if isPlaying {
+                PlayingBadge(isSelected: isSelected)
+            }
 
             if isLiked {
-                LikedBadge()
+                LikedBadge(isSelected: isSelected)
             }
 
             if let duration = track.durationMs {
                 Text(PlaybackTime.format(duration))
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Color.inkFaint)
+                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    .rowForeground(isSelected, muted: true)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 10)
-        .modifier(RowHighlight(isSelected: isSelected))
-        .overlay(
-            Rectangle()
-                .fill(Color.separator.opacity(0.48))
-                .frame(height: 1),
-            alignment: .bottom
-        )
+        .padding(.leading, 6)
+        .padding(.trailing, 16)
+        .padding(.vertical, 7)
+        .modifier(MapRowHighlight(isSelected: isSelected))
+    }
+
+    private var subtitle: String {
+        guard let metadata = item.metadata, !isCompact else { return track.artistLine }
+        return "\(track.artistLine) · \(metadata)"
     }
 }
 
@@ -237,39 +245,51 @@ struct BrowseRow: View {
     let subtitle: String
     let artworkURL: URL?
     var isCircular = false
-    var placeholderSymbol = "square.stack"
+    var placeholderSymbol = "opticaldisc"
     let isSelected: Bool
 
+    @State private var isHovered = false
+
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             ArtworkImage(
                 url: artworkURL,
-                size: 40,
+                size: 38,
+                cornerRadius: 8,
                 isCircular: isCircular,
+                isLobe: !isCircular,
                 placeholderSymbol: placeholderSymbol
             )
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 15, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(Color.ink)
+                    .font(.system(size: 14, weight: .semibold))
+                    .rowForeground(isSelected)
                     .lineLimit(1)
 
-                Text(subtitle)
-                    .font(.system(size: 12, weight: .regular))
-                    .foregroundStyle(Color.inkMuted)
-                    .lineLimit(1)
+                if !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.system(size: 12, weight: .medium))
+                        .rowForeground(isSelected, muted: true)
+                        .lineLimit(1)
+                }
             }
 
             Spacer(minLength: 0)
 
-            Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Color.inkFaint)
+            Image(systemName: "arrow.right")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(isSelected ? Color.landWater : Color.ink)
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(isSelected ? Color.capsuleInk : Color.ink.opacity(0.08)))
+                // The way in shows on the row you're on, not on every row.
+                .opacity(isSelected || isHovered ? 1 : 0)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
-        .modifier(RowHighlight(isSelected: isSelected))
+        .padding(.leading, 6)
+        .padding(.trailing, 7)
+        .padding(.vertical, 7)
+        .modifier(MapRowHighlight(isSelected: isSelected))
+        .onHover { isHovered = $0 }
     }
 }
 
@@ -320,37 +340,37 @@ struct AlbumTrackRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Text(String(format: "%02d", index + 1))
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(isSelected ? Color.ink : Color.inkFaint)
-                .frame(width: 22, alignment: .leading)
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .rowForeground(isSelected, muted: true)
+                .frame(width: 20, alignment: .leading)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(track.name)
-                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(Color.ink)
+                    .font(.system(size: 13, weight: .semibold))
+                    .rowForeground(isSelected)
                     .lineLimit(1)
 
                 Text(track.artistLine)
-                    .font(.system(size: 11, weight: .regular))
-                    .foregroundStyle(Color.inkMuted)
+                    .font(.system(size: 11, weight: .medium))
+                    .rowForeground(isSelected, muted: true)
                     .lineLimit(1)
             }
 
             Spacer(minLength: 6)
 
             if isLiked {
-                LikedBadge(size: 10)
+                LikedBadge(isSelected: isSelected, size: 10)
             }
 
             if let duration = track.durationMs {
                 Text(PlaybackTime.format(duration))
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Color.inkFaint)
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .rowForeground(isSelected, muted: true)
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 7)
-        .modifier(RowHighlight(isSelected: isSelected, cornerRadius: 8))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .modifier(MapRowHighlight(isSelected: isSelected))
     }
 }
 
@@ -359,47 +379,36 @@ struct SkeletonTrackRow: View {
     var isCompact = false
 
     var body: some View {
-        HStack(spacing: isCompact ? 10 : 16) {
+        HStack(spacing: 12) {
             if !isCompact {
-                Text(String(format: "%02d", index + 1))
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Color.inkFaint.opacity(0.55))
-                    .frame(width: 28, alignment: .leading)
+                Capsule(style: .circular)
+                    .fill(Color.ink.opacity(0.08))
+                    .frame(width: 18, height: 8)
+                    .frame(width: 22, alignment: .leading)
             }
 
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(Color.overlayInk.opacity(0.055))
-                .frame(width: 40, height: 40)
+            Circle()
+                .fill(Color.ink.opacity(0.08))
+                .frame(width: 38, height: 38)
 
             VStack(alignment: .leading, spacing: 7) {
                 // Bars shrink to fit narrow columns instead of forcing their width.
-                Capsule(style: .continuous)
-                    .fill(Color.overlayInk.opacity(0.075))
-                    .frame(maxWidth: isCompact ? 150 : 230)
+                Capsule(style: .circular)
+                    .fill(Color.ink.opacity(0.1))
+                    .frame(maxWidth: CGFloat(isCompact ? 150 : 230) - CGFloat(index % 3) * 24)
                     .frame(height: 10)
 
-                Capsule(style: .continuous)
-                    .fill(Color.overlayInk.opacity(0.045))
+                Capsule(style: .circular)
+                    .fill(Color.ink.opacity(0.06))
                     .frame(maxWidth: isCompact ? 90 : 130)
                     .frame(height: 8)
             }
             .frame(maxWidth: isCompact ? 150 : 230, alignment: .leading)
 
             Spacer(minLength: 0)
-
-            if !isCompact {
-                Capsule(style: .continuous)
-                    .fill(Color.overlayInk.opacity(0.045))
-                    .frame(width: 34, height: 9)
-            }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 11)
-        .overlay(
-            Rectangle()
-                .fill(Color.separator.opacity(0.36))
-                .frame(height: 1),
-            alignment: .bottom
-        )
+        .padding(.leading, 6)
+        .padding(.trailing, 16)
+        .padding(.vertical, 5)
     }
 }

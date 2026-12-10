@@ -5,10 +5,12 @@ Spotlightify is a tiny macOS menu bar app for Spotify. Press a hotkey, search tr
 Features:
 
 - `Cmd+Shift+Space` opens the search popup
+- a guide-map popup: what’s playing fills the land on the left, tinted from its album art, and search fills the water on the right; the coastline redraws as you start or stop typing
+- synced lyrics from LRCLIB that follow the song, with a click on any line to jump there (`Cmd+Y` toggles them)
 - side-by-side song and album search with album art
 - slide into an album’s track list without losing song results
 - `Left/Right` navigates songs, albums, and album details; `Up/Down` selects within a column
-- native translucent popup with Liquid Glass controls on macOS 26+ and native controls on macOS 14–15
+- light, dark and system themes
 - `Enter` plays the selected track
 - `Cmd+Enter` queues the selected track
 - `Ctrl+Option+P` play/pause

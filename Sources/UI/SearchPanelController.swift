@@ -5,6 +5,17 @@ import SwiftUI
 private final class SearchPanelWindow: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
+
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        let changed = super.makeFirstResponder(responder)
+        MapFieldEditor.styleFirstResponder(of: self)
+        return changed
+    }
+
+    override func becomeKey() {
+        super.becomeKey()
+        MapFieldEditor.styleFirstResponder(of: self)
+    }
 }
 
 @MainActor
@@ -46,6 +57,7 @@ final class SearchPanelController: NSWindowController, NSWindowDelegate {
 
         let rootView = SearchPanelView(
             viewModel: environment.searchViewModel,
+            lyricsViewModel: environment.lyricsViewModel,
             appearanceStore: environment.appearanceStore,
             onAppearanceChanged: { [weak environment] preference in
                 environment?.setAppearance(preference)
@@ -169,6 +181,10 @@ final class SearchPanelController: NSWindowController, NSWindowDelegate {
                 guard viewModel.canSwitchModes else { return event }
                 viewModel.toggleLikeForSelection()
                 return nil
+            case kVK_ANSI_Y where modifiers == .command:
+                guard viewModel.canSwitchModes else { return event }
+                self.environment.lyricsViewModel.toggleEnabled()
+                return nil
             default:
                 return event
             }
@@ -221,7 +237,7 @@ final class SearchPanelController: NSWindowController, NSWindowDelegate {
         guard let screen = NSScreen.main else { return }
 
         let screenFrame = screen.visibleFrame
-        let originX = screenFrame.midX - window.frame.width / 2
+        let originX = max(screenFrame.minX, screenFrame.midX - window.frame.width / 2)
         // Keep the visible card's top edge 80pt below the screen top.
         let originY = screenFrame.maxY - window.frame.height - (80 - SearchPanelLayout.windowInset)
 

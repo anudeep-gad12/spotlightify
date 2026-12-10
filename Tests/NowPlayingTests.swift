@@ -57,6 +57,42 @@ final class NowPlayingTests: XCTestCase {
         XCTAssertEqual(truncated?.hasSuffix("…"), true)
     }
 
+    func testStaleAPIReadDoesNotUndoARecentSeek() {
+        let seekAt = Date(timeIntervalSince1970: 1_000)
+        let shown = makeSummary(progressMs: 60_000, durationMs: 200_000, isPlaying: true, sampledAt: seekAt)
+        // The API still reports where playback was before the seek.
+        let stale = makeSummary(progressMs: 12_000, durationMs: 200_000, isPlaying: true, sampledAt: seekAt.addingTimeInterval(1))
+
+        let kept = SearchViewModel.keepingTrustedPosition(
+            stale,
+            shown: .showing(shown),
+            trustedAt: seekAt,
+            now: seekAt.addingTimeInterval(1)
+        )
+        XCTAssertEqual(kept.progressMs(at: seekAt.addingTimeInterval(1)), 61_000)
+    }
+
+    func testAPIReadPositionWinsOnceTrustExpiresOrTrackDiffers() {
+        let seekAt = Date(timeIntervalSince1970: 1_000)
+        let shown = makeSummary(progressMs: 60_000, durationMs: 200_000, isPlaying: true, sampledAt: seekAt)
+        let later = seekAt.addingTimeInterval(SearchViewModel.positionTrustWindow + 1)
+        let fetched = makeSummary(progressMs: 12_000, durationMs: 200_000, isPlaying: true, sampledAt: later)
+
+        XCTAssertEqual(
+            SearchViewModel.keepingTrustedPosition(fetched, shown: .showing(shown), trustedAt: seekAt, now: later),
+            fetched
+        )
+
+        let otherTrack = NowPlayingSummary(
+            trackURI: "spotify:track:other", title: "Other", artistLine: "Artist", artworkURL: nil,
+            isPlaying: true, deviceName: nil, progressMs: 1_000, durationMs: 100_000, sampledAt: seekAt
+        )
+        XCTAssertEqual(
+            SearchViewModel.keepingTrustedPosition(otherTrack, shown: .showing(shown), trustedAt: seekAt, now: seekAt),
+            otherTrack
+        )
+    }
+
     private func makeSummary(progressMs: Int, durationMs: Int, isPlaying: Bool, sampledAt: Date) -> NowPlayingSummary {
         NowPlayingSummary(
             trackURI: "spotify:track:now",

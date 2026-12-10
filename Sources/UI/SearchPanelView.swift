@@ -1,6 +1,8 @@
 import AppKit
 import SwiftUI
 
+/// The popup as a guide map: land on the left is the song that's playing, water on the right
+/// is search. One coastline divides them and redraws when you start or stop searching.
 struct SearchPanelView: View {
     private enum FocusField: Hashable {
         case search
@@ -8,48 +10,66 @@ struct SearchPanelView: View {
     }
 
     @ObservedObject var viewModel: SearchViewModel
+    @ObservedObject var lyricsViewModel: LyricsViewModel
     @ObservedObject var appearanceStore: AppearancePreferenceStore
     let onAppearanceChanged: (AppearancePreference) -> Void
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @FocusState private var focusedField: FocusField?
+    /// The day land picked from the album art; dark mode deepens it.
+    @State private var landBase: NSColor = ArtworkTint.defaultLand
+
+    private var landColor: Color {
+        Color(nsColor: colorScheme == .dark ? ArtworkTint.nightLand(from: landBase) : landBase)
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            header
-            searchField
+        let coast = isWorking ? SearchPanelLayout.workingCoast : SearchPanelLayout.listeningCoast
 
-            if !isGatedState {
-                modeSwitcher
-            }
+        ZStack(alignment: .topLeading) {
+            Color.water
 
-            if let message = viewModel.inlineMessage {
-                inlineMessage(message)
-            }
+            CoastlineShape(coast)
+                .fill(landColor)
 
-            resultsSurface
+            NowPlayingStage(
+                state: viewModel.nowPlayingState,
+                isLiked: viewModel.isLiked(nowPlayingTrackURI),
+                isCompact: isWorking,
+                gatedTitle: gatedTitle,
+                lyrics: lyricsViewModel,
+                appearanceControls: { appearanceControls },
+                onSeek: viewModel.requestSeek(to:),
+                onToggleLike: toggleLikeNowPlaying,
+                onTransport: viewModel.requestTransport
+            )
+            .padding(.top, 24)
+            .padding(.leading, SearchPanelLayout.landPadding)
+            .frame(width: SearchPanelLayout.landPadding + coast.landContentWidth, alignment: .leading)
+            .frame(maxHeight: .infinity, alignment: .top)
+            // Content never shows past the coast, even mid-morph.
+            .frame(width: SearchPanelLayout.cardWidth, alignment: .leading)
+            .mask(CoastlineShape(coast))
 
-            if !isGatedState {
-                NowPlayingDock(
-                    state: viewModel.nowPlayingState,
-                    isRefreshing: viewModel.nowPlayingRefreshInProgress,
-                    isLiked: viewModel.isLiked(nowPlayingTrackURI),
-                    onSeek: viewModel.requestSeek(to:),
-                    onToggleLike: toggleLikeNowPlaying
-                )
-            }
-
-            footer
+            water
+                .padding(.top, 24)
+                .padding(.bottom, 20)
+                .frame(width: coast.waterContentWidth)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .offset(x: coast.waterLeading)
         }
-        .padding(.horizontal, 28)
-        .padding(.vertical, 22)
         .frame(width: SearchPanelLayout.cardWidth, height: SearchPanelLayout.cardHeight)
-        .modifier(NativePanelSurface(
-            reduceTransparency: reduceTransparency,
-            appearance: appearanceStore.preference
-        ))
+        .clipShape(.rect(cornerRadius: SearchPanelLayout.cornerRadius, style: .continuous))
+        .shadow(color: Color.panelShadow.opacity(0.22), radius: 22, y: 10)
+        .animation(MapMotion.coast(reduceMotion: reduceMotion), value: isWorking)
+        .animation(MapMotion.tint, value: landColor)
         .padding(SearchPanelLayout.windowInset)
         .frame(width: SearchPanelLayout.windowWidth, height: SearchPanelLayout.windowHeight)
-        .preferredColorScheme(appearanceStore.preference.preferredColorScheme)
+        // The theme comes only from the panel window's appearance (SearchPanelController.applyAppearance).
+        // A SwiftUI preferredColorScheme here would fight it, and never lets go when set back to System.
+        .task(id: nowPlayingArtworkURL) {
+            await updateLandColor()
+        }
         .onAppear {
             requestFocus()
         }
@@ -58,86 +78,105 @@ struct SearchPanelView: View {
         }
     }
 
-    // MARK: Header
+    // MARK: Water
 
-    private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            HStack(alignment: .center, spacing: 9) {
-                Image("LogoMark")
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 24, height: 24)
-                    .accessibilityHidden(true)
+    private var water: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            waterHeader
+            searchField
+                .padding(.top, 20)
 
-                Text("Spotlightify")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(Color.ink)
-                    .tracking(-0.35)
+            if let message = viewModel.inlineMessage {
+                inlineMessage(message)
+                    .padding(.top, 16)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay {
-                WindowDragRegion()
-            }
-            .help("Drag to move Spotlightify")
 
-            HStack(spacing: 8) {
-                openSpotifyButton
-                appearanceControls
+            waterContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .padding(.top, 28)
+
+            if isWorking, !isSetupState {
+                footer
+                    .padding(.top, 16)
             }
-            .fixedSize(horizontal: true, vertical: false)
         }
     }
 
-    private var appearanceControls: some View {
-        HStack(spacing: 2) {
+    private var waterHeader: some View {
+        HStack(spacing: 8) {
+            if !isGatedState {
+                modeSwitcher
+            }
+
+            Spacer(minLength: 8)
+
+            Button {
+                viewModel.requestOpenSpotify()
+            } label: {
+                if isWorking {
+                    Label("Open Spotify", systemImage: "arrow.up.forward")
+                        .labelStyle(.titleAndIcon)
+                } else {
+                    Image(systemName: "arrow.up.forward")
+                        .accessibilityLabel("Open Spotify")
+                }
+            }
+            .buttonStyle(OutlineCapsuleStyle())
+            .fixedSize()
+            .help("Open the Spotify desktop app")
+        }
+        .frame(height: 30)
+    }
+
+    private var modeSwitcher: some View {
+        HStack(spacing: 6) {
+            ForEach(SearchPanelMode.allCases) { mode in
+                let selected = viewModel.activeMode == mode
+                Button(mode.title) {
+                    viewModel.setMode(mode)
+                }
+                .buttonStyle(OutlineCapsuleStyle(isActive: selected, showsOutline: false))
+                .fixedSize()
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .help("Tab switches between Search, Recent and Queue")
+    }
+
+    var appearanceControls: some View {
+        HStack(spacing: 0) {
             ForEach(AppearancePreference.allCases, id: \.self) { preference in
                 let selected = appearanceStore.preference == preference
                 Button {
                     onAppearanceChanged(preference)
                 } label: {
                     Image(systemName: preference.symbolName)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(selected ? Color.ink : Color.inkMuted)
-                        .frame(width: 30, height: 30)
-                        .contentShape(Rectangle())
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(selected ? Color.water : Color.inkMuted)
+                        .frame(width: 24, height: 24)
+                        .background(Circle().fill(selected ? Color.ink : Color.clear))
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .modifier(SelectedModeSurface(isSelected: selected))
                 .help("Theme: \(preference.title)")
                 .accessibilityLabel("Theme: \(preference.title)")
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-    }
-
-    private var openSpotifyButton: some View {
-        Button {
-            viewModel.requestOpenSpotify()
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "arrow.up.forward.app.fill")
-                    .font(.system(size: 11, weight: .medium))
-
-                Text("Open Spotify")
-                    .font(.system(size: 12, weight: .medium))
-                    .lineLimit(1)
-            }
-            .fixedSize(horizontal: true, vertical: false)
-        }
-        .modifier(NativeGlassButtonStyle())
-        .help("Open the Spotify desktop app")
+        .padding(3)
+        .overlay(Capsule(style: .circular).strokeBorder(Color.ink.opacity(0.55), lineWidth: 1.2))
     }
 
     private var searchField: some View {
-        HStack(spacing: 13) {
+        HStack(spacing: 12) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 23, weight: .medium))
-                .foregroundStyle(Color.inkMuted)
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(Color.ink)
 
-            TextField("Search songs, albums or artists", text: $viewModel.query)
+            TextField(isWorking ? "Search songs, albums or artists" : "Search music", text: $viewModel.query)
                 .textFieldStyle(.plain)
-                .font(.system(size: 29, weight: .medium))
+                .font(.system(size: 28, weight: .semibold))
+                .tracking(-0.6)
                 .foregroundStyle(Color.ink)
                 .focused($focusedField, equals: .search)
                 .disabled(isSetupState)
@@ -146,118 +185,108 @@ struct SearchPanelView: View {
                 Button {
                     viewModel.query = ""
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 16))
-                        .foregroundStyle(Color.inkMuted)
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Color.water)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(Color.ink))
                 }
                 .buttonStyle(.plain)
                 .disabled(isSetupState)
                 .accessibilityLabel("Clear search")
             }
         }
-        .frame(height: 58)
-        .overlay(alignment: .bottom) { Color.separator.frame(height: 1) }
-        .opacity(isSetupState ? 0.64 : 1)
-    }
-
-    private var modeSwitcher: some View {
-        HStack(spacing: 7) {
-            ForEach(SearchPanelMode.allCases) { mode in
-                let selected = viewModel.activeMode == mode
-                Button {
-                    viewModel.setMode(mode)
-                } label: {
-                    Text(mode.title)
-                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
-                        .foregroundStyle(selected ? Color.ink : Color.inkMuted)
-                        .frame(minWidth: 72)
-                        .padding(.vertical, 7)
-                }
-                .buttonStyle(.plain)
-                .modifier(SelectedModeSurface(isSelected: selected))
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
+        .frame(height: 54)
+        .overlay(alignment: .bottom) {
+            Capsule().fill(Color.ink).frame(height: 2)
         }
+        .opacity(isSetupState ? 0.5 : 1)
     }
 
     private func inlineMessage(_ message: String) -> some View {
-        HStack(spacing: 10) {
+        let isError = viewModel.inlineMessageIsError
+        return HStack(spacing: 10) {
             if viewModel.inlineMessageIsLoading {
                 ProgressView()
                     .controlSize(.small)
-                    .tint(Color.playingDot)
+                    .tint(Color.capsuleInk)
                     .frame(width: 16, height: 16)
             } else {
-                Image(systemName: viewModel.inlineMessageIsError ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
-                    .foregroundStyle(viewModel.inlineMessageIsError ? Color.orange : Color.inkMuted)
+                Image(systemName: isError ? "exclamationmark" : "checkmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(Color.landWater)
+                    .frame(width: 22, height: 22)
+                    .background(Circle().fill(Color.capsuleInk))
             }
 
             Text(message)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(viewModel.inlineMessageIsError ? Color.orange.opacity(0.95) : Color.inkSecondary)
+                .foregroundStyle(Color.capsuleInk)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(viewModel.inlineMessageIsError ? Color.orange.opacity(0.10) : Color.overlayInk.opacity(0.035))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(viewModel.inlineMessageIsError ? Color.orange.opacity(0.18) : Color.separator, lineWidth: 1)
-        )
+        .padding(.leading, 6)
+        .padding(.trailing, 16)
+        .padding(.vertical, 6)
+        .background(Capsule(style: .circular).fill(isError ? Color.coral : Color.landGreen))
     }
 
-    // MARK: Results
-
-    private var resultsSurface: some View {
-        HStack(alignment: .top, spacing: 0) {
-            // Songs stay in place while artists and albums drill down in the right pane.
-            VStack(alignment: .leading, spacing: 14) {
-                ColumnHeader(title: sectionTitle, meta: sectionMetaText)
-                content
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-
-            if showsBrowsePane {
-                BrowsePane(viewModel: viewModel)
-                    .padding(.leading, 20)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
+    // MARK: Content
 
     @ViewBuilder
-    private var content: some View {
+    private var waterContent: some View {
         if case .setupRequired = viewModel.panelState {
             SetupView(viewModel: viewModel) {
                 TextField("32-character Client ID", text: $viewModel.setupClientID)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 19, weight: .bold, design: .monospaced))
+                    .font(.system(size: 17, weight: .semibold, design: .monospaced))
                     .foregroundStyle(Color.ink)
                     .focused($focusedField, equals: .clientID)
             }
         } else if case .authenticationRequired(let message) = viewModel.panelState {
             AuthenticationPrompt(viewModel: viewModel, message: message)
+        } else if !isWorking {
+            KeyLegend()
+                .transition(.opacity)
         } else {
-            switch viewModel.activeMode {
-            case .search:
-                searchContent
-            case .recent:
-                collectionContent(
-                    state: viewModel.recentState,
-                    loadingTitle: "Loading recent tracks",
-                    emptyTitle: "No recent tracks yet",
-                    emptySubtitle: "Play something in Spotify, then open this again."
-                )
-            case .queue:
-                collectionContent(
-                    state: viewModel.queueState,
-                    loadingTitle: "Loading queue",
-                    emptyTitle: "Queue is empty",
-                    emptySubtitle: "Queue a track from search or recent tracks."
-                )
+            resultsSurface
+                .transition(.opacity)
+        }
+    }
+
+    private var resultsSurface: some View {
+        HStack(alignment: .top, spacing: 36) {
+            // Songs stay in place while artists and albums drill down in the right column.
+            VStack(alignment: .leading, spacing: 12) {
+                ColumnHeader(title: sectionTitle, meta: sectionMetaText)
+                listContent
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+            if showsBrowsePane {
+                BrowsePane(viewModel: viewModel)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var listContent: some View {
+        switch viewModel.activeMode {
+        case .search:
+            searchContent
+        case .recent:
+            collectionContent(
+                state: viewModel.recentState,
+                loadingTitle: "Loading recent tracks",
+                emptyTitle: "No recent tracks yet",
+                emptySubtitle: "Play something in Spotify, then open this again."
+            )
+        case .queue:
+            collectionContent(
+                state: viewModel.queueState,
+                loadingTitle: "Loading queue",
+                emptyTitle: "Queue is empty",
+                emptySubtitle: "Queue a track from search or recent tracks with ⌘↵."
+            )
         }
     }
 
@@ -265,29 +294,16 @@ struct SearchPanelView: View {
     private var searchContent: some View {
         switch viewModel.panelState {
         case .helper:
-            VStack(spacing: 10) {
-                Image(systemName: "music.note")
-                    .font(.system(size: 25, weight: .light))
-                    .foregroundStyle(Color.inkMuted)
-
-                Text("Search your music")
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(Color.inkSecondary)
-
-                Text("Tracks, artists, and albums in one place")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Color.inkMuted)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            PanelEmptyState(title: "Search your music", subtitle: "Tracks, artists and albums in one place.")
         case .loading:
-            PanelLoadingState(title: "Searching Spotify")
+            PanelLoadingState(title: "", rows: 7, isCompact: showsBrowsePane)
         case .empty:
-            PanelEmptyState(title: "No matches found", subtitle: "Try a shorter phrase or search by artist first.")
+            PanelEmptyState(title: "No matches", subtitle: "Try a shorter phrase, or search by artist first.")
         case .error(let message):
             PanelEmptyState(title: "Something went wrong", subtitle: message, isError: true)
         case .results:
             if viewModel.searchTrackItems.isEmpty {
-                PanelEmptyState(title: "No songs found", subtitle: "Artist and album matches appear on the right.")
+                PanelEmptyState(title: "No songs found", subtitle: "Artist and album matches are on the right.")
             } else {
                 trackList(viewModel.searchTrackItems)
             }
@@ -305,7 +321,7 @@ struct SearchPanelView: View {
     ) -> some View {
         switch state {
         case .idle, .loading:
-            PanelLoadingState(title: loadingTitle)
+            PanelLoadingState(title: loadingTitle, rows: 7)
         case .loaded(let items):
             trackList(items)
         case .empty:
@@ -320,6 +336,7 @@ struct SearchPanelView: View {
         return SelectableList(
             items: items,
             selectedIndex: selectedIndex,
+            spacing: 4,
             onActivate: viewModel.activateMainItem(at:)
         ) { index, item in
             TrackListRow(
@@ -327,7 +344,8 @@ struct SearchPanelView: View {
                 index: index,
                 isSelected: index == selectedIndex,
                 isCompact: showsBrowsePane,
-                isLiked: viewModel.isLiked(item.track.uri)
+                isLiked: viewModel.isLiked(item.track.uri),
+                isPlaying: item.track.uri == nowPlayingTrackURI
             )
         }
     }
@@ -335,27 +353,30 @@ struct SearchPanelView: View {
     // MARK: Footer
 
     private var footer: some View {
-        HStack(spacing: 18) {
-            if !isSetupState {
-                KeyboardHint(key: "↵", label: viewModel.focus == .browse ? "Open" : "Play")
-                if viewModel.focus != .main {
-                    KeyboardHint(key: "⇧↵", label: "Play all")
-                }
-                KeyboardHint(key: "⌘↵", label: "Queue")
-                KeyboardHint(key: "⌘L", label: "Like")
-                if showsBrowsePane {
-                    KeyboardHint(key: "← →", label: "Navigate")
-                } else {
-                    KeyboardHint(key: "↑ ↓", label: "Select")
-                }
-                KeyboardHint(key: "Tab", label: "Switch")
+        HStack(spacing: 22) {
+            KeyboardHint(key: "↵", label: viewModel.focus == .browse ? "Open" : "Play")
+            if viewModel.focus != .main {
+                KeyboardHint(key: "⇧↵", label: "Play all")
+            }
+            KeyboardHint(key: "⌘↵", label: "Queue")
+            KeyboardHint(key: "⌘L", label: "Like")
+            if showsBrowsePane {
+                KeyboardHint(key: "← →", label: "Columns")
             }
             Spacer(minLength: 0)
-            KeyboardHint(key: "Esc", label: "Close")
+            KeyboardHint(key: "esc", label: "Close")
         }
     }
 
     // MARK: Derived
+
+    /// Listening swells the land; anything that needs the water (typing, other modes, setup) floods it.
+    private var isWorking: Bool {
+        if isGatedState { return true }
+        if viewModel.activeMode != .search { return true }
+        if viewModel.panelState != .helper { return true }
+        return !viewModel.query.isEmpty
+    }
 
     private var showsBrowsePane: Bool {
         guard viewModel.activeMode == .search else { return false }
@@ -367,38 +388,51 @@ struct SearchPanelView: View {
         }
     }
 
-    private var nowPlayingTrackURI: String? {
-        if case .showing(let summary) = viewModel.nowPlayingState {
-            return summary.trackURI
+    private var gatedTitle: String? {
+        switch viewModel.panelState {
+        case .setupRequired:
+            return "Set up Spotify"
+        case .authenticationRequired:
+            return "Connect Spotify"
+        default:
+            return nil
         }
+    }
+
+    private var nowPlayingSummary: NowPlayingSummary? {
+        if case .showing(let summary) = viewModel.nowPlayingState { return summary }
         return nil
     }
 
+    private var nowPlayingTrackURI: String? {
+        nowPlayingSummary?.trackURI
+    }
+
+    private var nowPlayingArtworkURL: URL? {
+        nowPlayingSummary?.artworkURL
+    }
+
+    private func updateLandColor() async {
+        // Keep the current land while art for a new track is still on its way.
+        guard let url = nowPlayingArtworkURL else {
+            if nowPlayingSummary == nil { landBase = ArtworkTint.defaultLand }
+            return
+        }
+        let color = await ArtworkCache.shared.landColor(for: url)
+        guard !Task.isCancelled else { return }
+        landBase = color ?? ArtworkTint.defaultLand
+    }
+
     private func toggleLikeNowPlaying() {
-        guard case .showing(let summary) = viewModel.nowPlayingState, let uri = summary.trackURI else { return }
+        guard let summary = nowPlayingSummary, let uri = summary.trackURI else { return }
         viewModel.toggleLike(uri: uri, name: summary.title)
     }
 
     private var sectionTitle: String {
-        switch viewModel.panelState {
-        case .setupRequired:
-            return "Setup"
-        case .authenticationRequired:
-            return "Connection"
-        default:
-            break
-        }
-
         switch viewModel.activeMode {
         case .search:
-            switch viewModel.panelState {
-            case .results, .loading, .empty:
-                return "Songs"
-            case .error:
-                return "Error"
-            default:
-                return "Discover"
-            }
+            if case .error = viewModel.panelState { return "Error" }
+            return "Songs"
         case .recent:
             return "Recent"
         case .queue:
@@ -407,32 +441,23 @@ struct SearchPanelView: View {
     }
 
     private var sectionMetaText: String {
-        switch viewModel.panelState {
-        case .setupRequired:
-            return "First launch"
-        case .authenticationRequired:
-            return "Reconnect"
-        default:
-            break
-        }
-
         switch viewModel.activeMode {
         case .search:
             if let results = viewModel.searchResults {
                 return "\(results.tracks.count)"
             }
-            return "Top 8"
+            return ""
         case .recent:
             if case .loaded(let items) = viewModel.recentState {
-                return "Last \(items.count) tracks"
+                return "Last \(items.count)"
             }
-            return "Last 20"
+            return ""
         case .queue:
             if case .loaded(let items) = viewModel.queueState {
                 let upcoming = max(0, items.count - 1)
-                return upcoming == 1 ? "Now playing + 1 upcoming" : "Now playing + \(upcoming) upcoming"
+                return upcoming == 1 ? "1 up next" : "\(upcoming) up next"
             }
-            return "Current session"
+            return ""
         }
     }
 
@@ -440,19 +465,50 @@ struct SearchPanelView: View {
         viewModel.panelState == .setupRequired
     }
 
-    /// Setup and sign-in hide the mode switcher and the now-playing dock.
+    /// Setup and sign-in hide the mode switcher and the now-playing transport.
     private var isGatedState: Bool {
-        switch viewModel.panelState {
-        case .setupRequired, .authenticationRequired:
-            return true
-        default:
-            return false
-        }
+        gatedTitle != nil
     }
 
     private func requestFocus() {
         DispatchQueue.main.async {
             focusedField = isSetupState ? .clientID : .search
         }
+    }
+}
+
+/// The water's resting state: the keys, set like a guide map's legend.
+private struct KeyLegend: View {
+    private let entries: [(key: String, label: String)] = [
+        ("↵", "Play the selected song"),
+        ("⌘↵", "Add it to the queue"),
+        ("⇧↵", "Play the whole album or artist"),
+        ("← →", "Move between songs and albums"),
+        ("⌘L", "Like the song"),
+        ("⌘Y", "Lyrics on or off"),
+        ("tab", "Search, Recent, Queue"),
+        ("esc", "Back to work")
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Start typing to search")
+                .font(.system(size: 20, weight: .bold))
+                .tracking(-0.4)
+                .foregroundStyle(Color.ink)
+
+            VStack(alignment: .leading, spacing: 9) {
+                ForEach(entries, id: \.key) { entry in
+                    HStack(spacing: 12) {
+                        KeyCap(entry.key)
+                            .frame(width: 52, alignment: .leading)
+                        Text(entry.label)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Color.inkSecondary)
+                    }
+                }
+            }
+        }
+        .padding(.top, 6)
     }
 }

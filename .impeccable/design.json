@@ -1,0 +1,617 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T00:00:00Z",
+  "title": "Design System: Spotlightify",
+  "extensions": {
+    "platform": "macOS SwiftUI (not web). Snippets below are CSS approximations of SwiftUI views for the panel preview; the Swift sources are normative.",
+    "colorMeta": {
+      "land-green": {
+        "role": "primary",
+        "displayName": "Meadow Green (default land)",
+        "canonical": "oklch(79.9% 0.164 134.8)",
+        "source": "ArtworkTint.defaultLand / Color.landGreen",
+        "note": "Runtime land colour is picked from album art: dominant vivid hue, saturation 0.42-0.74, brightness >= 0.80, lifted until relative luminance >= 0.36.",
+        "tonalRamp": [
+          "#030F00",
+          "#102D00",
+          "#214F00",
+          "#337300",
+          "#54961D",
+          "#78BA4E",
+          "#A8DB8B",
+          "#D7FCC4"
+        ]
+      },
+      "night-land-default": {
+        "role": "primary",
+        "displayName": "Night Meadow",
+        "canonical": "oklch(43.8% 0.084 134.2)",
+        "source": "ArtworkTint.nightLand(from: defaultLand)",
+        "note": "Derived, not declared: same hue as the day land, saturation clamped 0.35-0.6, brightness 0.36.",
+        "tonalRamp": [
+          "#070D04",
+          "#1C2A13",
+          "#344926",
+          "#4D6C3A",
+          "#6D8E59",
+          "#90B17D",
+          "#B9D3AA",
+          "#E3F5D9"
+        ]
+      },
+      "water": {
+        "role": "neutral",
+        "displayName": "Cream Water",
+        "canonical": "oklch(95.8% 0.018 92.7)",
+        "pairedWith": "water-dark",
+        "tonalRamp": [
+          "#0C0B09",
+          "#272520",
+          "#44423A",
+          "#656156",
+          "#868277",
+          "#A9A599",
+          "#CCC9C0",
+          "#F0EEE8"
+        ]
+      },
+      "water-dark": {
+        "role": "neutral",
+        "displayName": "Ink-Water",
+        "canonical": "oklch(23.6% 0.008 128.8)",
+        "pairedWith": "water",
+        "tonalRamp": [
+          "#0B0B0A",
+          "#242523",
+          "#41433F",
+          "#60625D",
+          "#81837E",
+          "#A3A6A1",
+          "#C8CAC6",
+          "#EDEFEC"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Map Ink",
+        "canonical": "oklch(29.8% 0.008 128.7)",
+        "pairedWith": "ink-dark",
+        "tonalRamp": [
+          "#0B0B0A",
+          "#242523",
+          "#41433F",
+          "#60625E",
+          "#81837E",
+          "#A3A6A1",
+          "#C8CAC6",
+          "#EEEFEC"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Cream Ink",
+        "canonical": "oklch(94.6% 0.018 92.7)",
+        "pairedWith": "ink",
+        "tonalRamp": [
+          "#0C0B09",
+          "#272520",
+          "#44423A",
+          "#656156",
+          "#868277",
+          "#A9A599",
+          "#CCC9C0",
+          "#F0EEE8"
+        ]
+      },
+      "ink-secondary": {
+        "role": "neutral",
+        "displayName": "Secondary Ink",
+        "canonical": "oklch(36.0% 0.009 124.7)",
+        "pairedWith": "ink-secondary-dark",
+        "tonalRamp": [
+          "#0B0B0A",
+          "#242523",
+          "#41433F",
+          "#60625D",
+          "#81837E",
+          "#A4A6A0",
+          "#C8CAC5",
+          "#EEEFEC"
+        ]
+      },
+      "ink-secondary-dark": {
+        "role": "neutral",
+        "displayName": "Secondary Cream Ink",
+        "canonical": "oklch(88.2% 0.018 92.7)",
+        "pairedWith": "ink-secondary",
+        "tonalRamp": [
+          "#0C0B09",
+          "#272520",
+          "#44423A",
+          "#656156",
+          "#868276",
+          "#A9A599",
+          "#CCC9C0",
+          "#F0EEE8"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "oklch(46.7% 0.011 119.8)",
+        "pairedWith": "ink-muted-dark",
+        "tonalRamp": [
+          "#0B0B0A",
+          "#252522",
+          "#41433E",
+          "#60625B",
+          "#81837C",
+          "#A4A69F",
+          "#C8CAC4",
+          "#EEEFEB"
+        ]
+      },
+      "ink-muted-dark": {
+        "role": "neutral",
+        "displayName": "Muted Cream Ink",
+        "canonical": "oklch(75.3% 0.017 95.3)",
+        "pairedWith": "ink-muted",
+        "tonalRamp": [
+          "#0C0B09",
+          "#262520",
+          "#44423A",
+          "#646157",
+          "#858277",
+          "#A8A59A",
+          "#CBC9C0",
+          "#F0EEE8"
+        ]
+      },
+      "ink-faint": {
+        "role": "neutral",
+        "displayName": "Faint Ink",
+        "canonical": "oklch(52.7% 0.011 119.8)",
+        "pairedWith": "ink-faint-dark",
+        "tonalRamp": [
+          "#0B0B0A",
+          "#252522",
+          "#41433E",
+          "#60625B",
+          "#81837C",
+          "#A4A69F",
+          "#C8CAC4",
+          "#EEEFEB"
+        ]
+      },
+      "ink-faint-dark": {
+        "role": "neutral",
+        "displayName": "Faint Cream Ink",
+        "canonical": "oklch(67.6% 0.016 94.3)",
+        "pairedWith": "ink-faint",
+        "tonalRamp": [
+          "#0C0B09",
+          "#262520",
+          "#44423B",
+          "#646157",
+          "#858278",
+          "#A8A59A",
+          "#CBC9C1",
+          "#F0EEE8"
+        ]
+      },
+      "capsule-ink": {
+        "role": "neutral",
+        "displayName": "Capsule Ink (fixed)",
+        "canonical": "oklch(29.8% 0.008 128.7)",
+        "note": "Not themed: text and chips on legend colours and the yellow selection in both themes.",
+        "tonalRamp": [
+          "#0B0B0A",
+          "#242523",
+          "#41433F",
+          "#60625E",
+          "#81837E",
+          "#A3A6A1",
+          "#C8CAC6",
+          "#EEEFEC"
+        ]
+      },
+      "chip-glyph": {
+        "role": "neutral",
+        "displayName": "Chip Glyph Cream (fixed)",
+        "canonical": "oklch(95.8% 0.018 92.7)",
+        "note": "Color.landWater: glyphs inside ink chips, both themes.",
+        "tonalRamp": [
+          "#0C0B09",
+          "#272520",
+          "#44423A",
+          "#656156",
+          "#868277",
+          "#A9A599",
+          "#CCC9C0",
+          "#F0EEE8"
+        ]
+      },
+      "sun": {
+        "role": "secondary",
+        "displayName": "Sun Yellow",
+        "canonical": "oklch(90.0% 0.187 103.2)",
+        "tonalRamp": [
+          "#100B00",
+          "#2F2500",
+          "#514200",
+          "#766100",
+          "#988400",
+          "#BAA800",
+          "#D9CD59",
+          "#F9F2A8"
+        ]
+      },
+      "coral": {
+        "role": "secondary",
+        "displayName": "Coral",
+        "canonical": "oklch(71.6% 0.178 29.8)",
+        "tonalRamp": [
+          "#1D0201",
+          "#490905",
+          "#7A170E",
+          "#AF2519",
+          "#D84C3C",
+          "#FE7562",
+          "#FFA897",
+          "#FFD9CC"
+        ]
+      },
+      "pond": {
+        "role": "secondary",
+        "displayName": "Pond Blue",
+        "canonical": "oklch(68.9% 0.171 248.6)",
+        "tonalRamp": [
+          "#000B1F",
+          "#00264E",
+          "#004382",
+          "#0062BB",
+          "#0086E3",
+          "#41ABFF",
+          "#86D0FF",
+          "#C2F4FF"
+        ]
+      },
+      "lilac": {
+        "role": "secondary",
+        "displayName": "Lilac",
+        "canonical": "oklch(86.7% 0.095 314.7)",
+        "tonalRamp": [
+          "#100713",
+          "#2E1D36",
+          "#50365C",
+          "#755086",
+          "#9871AA",
+          "#BB94CD",
+          "#DABCE9",
+          "#FBE6FF"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Playing title on the swollen land and the land's state titles; one line, minimumScaleFactor 0.4."
+      },
+      "search": {
+        "displayName": "Search",
+        "purpose": "Search field text on the water."
+      },
+      "lyric-active": {
+        "displayName": "Lyric (sung line)",
+        "purpose": "The active line in the synced lyric column."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Compact land title while working; setup and sign-in headings (24px, -0.5px)."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Key legend heading; empty-state titles at 19px."
+      },
+      "lyric-neighbour": {
+        "displayName": "Lyric (neighbours)",
+        "purpose": "Past lines at 62%, upcoming at 74% land ink."
+      },
+      "row-title": {
+        "displayName": "Row title",
+        "purpose": "Song names in result rows; land meta line at 78%."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Explanations and empty-state subtitles in muted ink."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Legend capsule labels and inline messages."
+      },
+      "label": {
+        "displayName": "Column label",
+        "purpose": "Uppercase tracked names of list columns and form fields only; never an eyebrow above a headline."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Durations, indexes, seek times, key-hint labels; tabular digits."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Client ID field (17px) and redirect URI (13px)."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card-lift",
+        "value": "0 10px 22px rgba(0,0,0,0.22)",
+        "purpose": "The card on the desktop; SwiftUI .shadow(color: black 22%, radius: 22, y: 10). The NSPanel system shadow is off. Nothing inside the card casts a shadow."
+      }
+    ],
+    "motion": [
+      {
+        "name": "coast",
+        "value": "spring(response: 0.42, dampingFraction: 0.74)",
+        "purpose": "The coastline morph between listening and working, with slight overshoot. Reduce Motion: no animation (snap)."
+      },
+      {
+        "name": "quick",
+        "value": "spring(response: 0.28, dampingFraction: 0.78)",
+        "purpose": "Capsule chip crossing edges (matched geometry), seek bar hover thickening. Reduce Motion: snap."
+      },
+      {
+        "name": "press",
+        "value": "spring(response: 0.2, dampingFraction: 0.7), scale 0.95",
+        "purpose": "Press feedback on legend capsules and ink chips; outline capsules scale to 0.96."
+      },
+      {
+        "name": "tint",
+        "value": "easeInOut(0.6s)",
+        "purpose": "Land colour cross-fade when the album art changes."
+      },
+      {
+        "name": "lyric-line",
+        "value": "easeOut(0.25s); opacity + 6px offset",
+        "purpose": "Active lyric change; compact current line slides up 6px. Reduce Motion: none."
+      },
+      {
+        "name": "lyric-scroll",
+        "value": "easeInOut(0.45s), anchor y 0.3",
+        "purpose": "Synced column scroll to the sung line."
+      },
+      {
+        "name": "list-scroll",
+        "value": "easeInOut(0.14s), anchor center",
+        "purpose": "Keeping the selected row in view."
+      },
+      {
+        "name": "pane",
+        "value": "move(edge) + opacity",
+        "purpose": "Detail pages push in from the trailing edge, pop to the leading edge; water content swaps by opacity."
+      }
+    ],
+    "geometry": {
+      "card": {
+        "width": 1040,
+        "height": 640,
+        "cornerRadius": 30,
+        "cornerStyle": "continuous",
+        "windowInset": 32
+      },
+      "coastProfile": {
+        "points": [
+          [
+            -0.02,
+            0.45
+          ],
+          [
+            0.17,
+            1.0
+          ],
+          [
+            0.45,
+            -0.35
+          ],
+          [
+            0.73,
+            0.8
+          ],
+          [
+            1.02,
+            0.05
+          ]
+        ],
+        "pointFormat": "[fraction of height, offset in units of swell]",
+        "curve": "Catmull-Rom through points, converted to cubic Bezier (control = p1 + (p2 - p0) / 6)",
+        "innermostX": "width * split - swell * 0.45",
+        "outermostX": "width * split + swell * 1.08"
+      },
+      "coasts": {
+        "listening": {
+          "split": 0.56,
+          "swell": 56
+        },
+        "working": {
+          "split": 0.3,
+          "swell": 40
+        }
+      },
+      "clearance": {
+        "landPadding": 34,
+        "waterTrailingPadding": 30,
+        "shoreClearance": 22
+      },
+      "lobe": {
+        "superellipseExponent": 3.4,
+        "samples": 12,
+        "radiusFactors": [
+          1.0,
+          0.97,
+          0.99,
+          0.95,
+          1.0,
+          0.98,
+          0.97,
+          1.0,
+          0.96,
+          0.99,
+          1.0,
+          0.97
+        ],
+        "curve": "closed Catmull-Rom",
+        "sizes": {
+          "listening": 132,
+          "working": 92,
+          "detailHeader": 64,
+          "browseRow": 38
+        }
+      },
+      "browseColumnWidth": 272
+    },
+    "breakpoints": [],
+    "openDirections": [
+      "More than one landmass on the map.",
+      "A photograph breaking the coastline.",
+      "Bolder lobe crops for artwork.",
+      "Hand-drawn line work for the coast and outlines."
+    ]
+  },
+  "components": [
+    {
+      "name": "Legend Capsule (Play)",
+      "kind": "button",
+      "refersTo": "capsule-sun",
+      "description": "Primary control: a colour capsule with a round ink chip on the trailing edge that crosses to the leading edge when live.",
+      "html": "<div class=\"ds-capsule-row\"><button class=\"ds-capsule ds-capsule-sun\"><span>Play</span><span class=\"ds-chip\"><svg viewBox=\"0 0 16 16\" width=\"11\" height=\"11\"><path d=\"M4 2.5v11l9-5.5z\" fill=\"currentColor\"/></svg></span></button><button class=\"ds-capsule ds-capsule-sun ds-live\"><span class=\"ds-chip\"><svg viewBox=\"0 0 16 16\" width=\"11\" height=\"11\"><rect x=\"3.5\" y=\"2.5\" width=\"3\" height=\"11\" rx=\"1\" fill=\"currentColor\"/><rect x=\"9.5\" y=\"2.5\" width=\"3\" height=\"11\" rx=\"1\" fill=\"currentColor\"/></svg></span><span>Playing</span></button></div>",
+      "css": ".ds-capsule-row { display: flex; gap: 8px; } .ds-capsule { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 4px 0 14px; border: none; border-radius: 9999px; font: 600 13px -apple-system, system-ui, sans-serif; color: #2C2E2A; cursor: pointer; box-shadow: inset 0 0 0 1.5px rgba(44,46,42,0); transition: box-shadow .2s, transform .2s cubic-bezier(.3,1.4,.5,1); } .ds-capsule.ds-live { padding: 0 14px 0 4px; } .ds-capsule-sun { background: #F5E211; } .ds-capsule:hover { box-shadow: inset 0 0 0 1.5px rgba(44,46,42,.35); } .ds-capsule:active { transform: scale(.95); } .ds-capsule:focus-visible { outline: 2px solid #2C2E2A; outline-offset: 2px; } .ds-chip { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: #2C2E2A; color: #F5F1E4; }"
+    },
+    {
+      "name": "Legend Capsule (Like, Lyrics)",
+      "kind": "button",
+      "refersTo": "capsule-coral",
+      "description": "Coral for Like, lilac for Lyrics; same anatomy as the sun capsule, capsule ink on both themes.",
+      "html": "<div class=\"ds-capsule-row\"><button class=\"ds-cap ds-cap-coral\"><span>Like</span><span class=\"ds-cap-chip\"><svg viewBox=\"0 0 16 16\" width=\"11\" height=\"11\"><path d=\"M8 14s-5.5-3.4-5.5-7.2A3 3 0 0 1 8 4.6a3 3 0 0 1 5.5 2.2C13.5 10.6 8 14 8 14z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"/></svg></span></button><button class=\"ds-cap ds-cap-lilac\"><span>Lyrics</span><span class=\"ds-cap-chip\"><svg viewBox=\"0 0 16 16\" width=\"11\" height=\"11\"><path d=\"M2 3h12v8H6l-3 3v-3H2z\" fill=\"currentColor\"/></svg></span></button></div>",
+      "css": ".ds-capsule-row { display: flex; gap: 8px; } .ds-cap { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 4px 0 14px; border: none; border-radius: 9999px; font: 600 13px -apple-system, system-ui, sans-serif; color: #2C2E2A; cursor: pointer; transition: box-shadow .2s, transform .2s; } .ds-cap:hover { box-shadow: inset 0 0 0 1.5px rgba(44,46,42,.35); } .ds-cap:active { transform: scale(.95); } .ds-cap:focus-visible { outline: 2px solid #2C2E2A; outline-offset: 2px; } .ds-cap-coral { background: #FF705D; } .ds-cap-lilac { background: #EBC1FF; } .ds-cap-chip { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: #2C2E2A; color: #F5F1E4; }"
+    },
+    {
+      "name": "Outline Capsule (mode switcher)",
+      "kind": "nav",
+      "refersTo": "outline-capsule",
+      "description": "Secondary control on the water: ink outline capsule; the active mode fills pond blue.",
+      "html": "<nav class=\"ds-modes\"><button class=\"ds-outline ds-outline-active\">Search</button><button class=\"ds-outline\">Recent</button><button class=\"ds-outline\">Queue</button></nav>",
+      "css": ".ds-modes { display: flex; gap: 6px; padding: 12px; background: #F5F1E4; } .ds-outline { height: 30px; padding: 0 13px; border-radius: 9999px; border: 1.2px solid rgba(44,46,42,.55); background: transparent; font: 600 12px -apple-system, system-ui, sans-serif; color: #2C2E2A; cursor: pointer; transition: background .15s, transform .15s; } .ds-outline:hover { background: rgba(44,46,42,.07); } .ds-outline:active { transform: scale(.96); } .ds-outline:focus-visible { outline: 2px solid #2C2E2A; outline-offset: 2px; } .ds-outline-active, .ds-outline-active:hover { background: #2BA0FF; border-color: transparent; color: #2C2E2A; }"
+    },
+    {
+      "name": "Search Field",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "No box: magnifier, 28px semibold text, a 2px ink underline; selection is sun yellow with an ink caret.",
+      "html": "<label class=\"ds-search\"><svg viewBox=\"0 0 20 20\" width=\"20\" height=\"20\"><circle cx=\"8.5\" cy=\"8.5\" r=\"6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\"/><path d=\"M13 13l5 5\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linecap=\"round\"/></svg><input placeholder=\"Search music\" value=\"massive\"></label>",
+      "css": ".ds-search { display: flex; align-items: center; gap: 12px; height: 54px; padding: 0 2px; background: #F5F1E4; color: #2C2E2A; border-bottom: 2px solid #2C2E2A; } .ds-search input { flex: 1; border: none; background: transparent; outline: none; font: 600 28px -apple-system, system-ui, sans-serif; letter-spacing: -0.6px; color: #2C2E2A; caret-color: #2C2E2A; } .ds-search input::placeholder { color: rgba(44,46,42,.4); } .ds-search input::selection { background: #F5E211; color: #2C2E2A; } .ds-search:focus-within { border-bottom-color: #2C2E2A; }"
+    },
+    {
+      "name": "Result Row",
+      "kind": "card",
+      "refersTo": "row-selected",
+      "description": "Song row on the water; selection is a sun-yellow capsule, hover is ink at 6%.",
+      "html": "<div class=\"ds-rows\"><div class=\"ds-row\"><span class=\"ds-idx\">01</span><span class=\"ds-art\"></span><span class=\"ds-txt\"><b>Teardrop</b><small>Massive Attack</small></span><span class=\"ds-dur\">5:30</span></div><div class=\"ds-row ds-row-selected\"><span class=\"ds-idx\">02</span><span class=\"ds-art\"></span><span class=\"ds-txt\"><b>Angel</b><small>Massive Attack</small></span><span class=\"ds-dur\">6:19</span></div></div>",
+      "css": ".ds-rows { display: flex; flex-direction: column; gap: 2px; padding: 8px; background: #F5F1E4; width: 340px; } .ds-row { display: flex; align-items: center; gap: 12px; padding: 7px 16px 7px 6px; border-radius: 9999px; color: #2C2E2A; font-family: -apple-system, system-ui, sans-serif; cursor: pointer; transition: background .12s; } .ds-row:hover { background: rgba(44,46,42,.06); } .ds-row-selected, .ds-row-selected:hover { background: #F5E211; } .ds-idx { width: 22px; font: 600 12px -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #595B54; } .ds-row-selected .ds-idx, .ds-row-selected small, .ds-row-selected .ds-dur { color: rgba(44,46,42,.78); } .ds-art { width: 38px; height: 38px; border-radius: 50%; background: rgba(44,46,42,.07); flex: none; } .ds-txt { display: flex; flex-direction: column; gap: 2px; flex: 1; } .ds-txt b { font-size: 15px; font-weight: 600; } .ds-txt small { font-size: 12px; font-weight: 500; color: #595B54; } .ds-dur { font: 600 12px -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #595B54; }"
+    },
+    {
+      "name": "Keycap and Key Hint",
+      "kind": "chip",
+      "refersTo": "keycap",
+      "description": "A key drawn as a small outline capsule, paired with a muted label in the footer and legend.",
+      "html": "<div class=\"ds-hints\"><span class=\"ds-hint\"><kbd class=\"ds-key\">\u21b5</kbd>Play</span><span class=\"ds-hint\"><kbd class=\"ds-key\">\u2318\u21b5</kbd>Queue</span><span class=\"ds-hint\"><kbd class=\"ds-key\">esc</kbd>Close</span></div>",
+      "css": ".ds-hints { display: flex; gap: 14px; padding: 12px; background: #F5F1E4; } .ds-hint { display: inline-flex; align-items: center; gap: 6px; font: 600 11px -apple-system, system-ui, sans-serif; color: #595B54; } .ds-key { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 20px; padding: 0 7px; box-sizing: border-box; border-radius: 9999px; border: 1px solid rgba(44,46,42,.5); font: 700 11px -apple-system, system-ui, sans-serif; color: #2C2E2A; }"
+    },
+    {
+      "name": "Coastline Map",
+      "kind": "custom",
+      "refersTo": "coast",
+      "description": "Signature: flat dyed land and cream water divided by the coast; hover previews the working coast (in the app: spring 0.42s / 0.74).",
+      "html": "<div class=\"ds-map\"><svg class=\"ds-land\" viewBox=\"0 0 520 320\" preserveAspectRatio=\"none\"><path d=\"M-1 -6.4 L303.8 -6.4 C306.4 3.7 322.9 29.3 319.2 54.4 C315.5 79.5 282.3 114.1 281.4 144.0 C280.5 173.9 311.7 203.2 313.6 233.6 C315.5 264.0 296.1 310.9 292.6 326.4 L-1 326.4 Z\" fill=\"#8ED462\"/></svg><div class=\"ds-map-title\">Teardrop</div><div class=\"ds-map-meta\">Massive Attack</div></div>",
+      "css": ".ds-map { position: relative; width: 520px; height: 320px; border-radius: 15px; overflow: hidden; background: #F5F1E4; box-shadow: 0 10px 22px rgba(0,0,0,.22); font-family: -apple-system, system-ui, sans-serif; color: #2C2E2A; } .ds-land { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: left center; transition: transform .42s cubic-bezier(.3,1.35,.5,1); } .ds-map:hover .ds-land { transform: scaleX(.55); } .ds-map-title { position: absolute; left: 17px; top: 150px; font-size: 38px; font-weight: 800; letter-spacing: -1.5px; } .ds-map-meta { position: absolute; left: 17px; top: 200px; font-size: 13px; font-weight: 600; opacity: .78; } @media (prefers-reduced-motion: reduce) { .ds-land { transition: none; } }"
+    },
+    {
+      "name": "Lobe Artwork",
+      "kind": "custom",
+      "refersTo": "lobe",
+      "description": "Album art cropped to an uneven superellipse lobe; photographic and untinted. Placeholder shown: land ink at 10% with a 55% glyph.",
+      "html": "<div class=\"ds-lobe-wrap\"><svg width=\"132\" height=\"132\" viewBox=\"0 0 132 132\"><defs><clipPath id=\"ds-lobe\"><path d=\"M132 66 C132 96 124 116 106 125 C90 132 78 130 66 128 C44 130 22 130 11 120 C1 108 3 88 2 66 C2 42 2 20 13 10 C26 0 44 3 66 2 C88 2 106 0 118 10 C130 22 132 42 132 66 Z\"/></clipPath></defs><rect width=\"132\" height=\"132\" fill=\"rgba(44,46,42,.1)\" clip-path=\"url(#ds-lobe)\"/><path d=\"M74 44v36a10 8 0 1 1-6-7V50l18-4v8z\" fill=\"rgba(44,46,42,.55)\"/></svg></div>",
+      "css": ".ds-lobe-wrap { display: inline-flex; padding: 20px; background: #8ED462; border-radius: 12px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Coastline",
+    "overview": "The panel is a printed guide map: two regions of flat colour divided by one smooth coast of headlands and bays. The land, on the left, is the song that's playing, dyed from its album art. The water, on the right, is cream paper where you search. The coast is alive: while you listen the land swells across the card, and the moment you type the coast pulls back and the water floods in. That redraw is the system's signature and its only large motion.\n\nEverything is flat colour in a single grotesk. There is no glass, no gradient fill, no grain, no blur and no texture; depth comes from regions of colour meeting at a curve, not from surfaces stacked on surfaces. Controls are fat colour capsules carrying a round ink chip, read like the coloured markers in a map legend. Album art stays photographic and untinted, cropped into an uneven soft lobe the way a guide map frames a photo.\n\nThe panel is dense where it works (the water's result columns) and generous where it rests (the swollen land with a 76px title and a lyric column). Dark mode keeps the same map at night: the land holds its hue and drops to deep brightness, the water goes to near-black ink-water, and ink turns cream.",
+    "keyCharacteristics": [
+      "One card, two regions, one coastline that morphs between listening and working.",
+      "Land colour is data: picked from the playing album's art, normalised so ink reads on it.",
+      "Flat, unmodulated colour; one ambient card shadow is the only depth.",
+      "Capsules everywhere: controls, selection, keycaps, fields.",
+      "Hierarchy by size and weight in SF Pro, with tight negative tracking at display sizes."
+    ],
+    "rules": [
+      {
+        "name": "The Capsule Ink Rule",
+        "body": "Anything on sun, coral, pond, lilac, or the yellow selection uses fixed capsule ink (#2C2E2A), never the themed ink. In dark mode the legend colours stay bright and their text stays dark.",
+        "section": "colors"
+      },
+      {
+        "name": "The Dyed Land Rule",
+        "body": "The land is the only surface that changes colour, and only from the album art through `ArtworkTint`. Never hand-pick a land colour per screen; never tint the album art itself.",
+        "section": "colors"
+      },
+      {
+        "name": "The Four Markers Rule",
+        "body": "Sun, coral, lilac and pond are control and state colours, not decoration. Each has a fixed job (play/select, like/error, lyrics, active mode/steps); a new control borrows the job's colour or uses an ink outline.",
+        "section": "colors"
+      },
+      {
+        "name": "The Size Not Colour Rule",
+        "body": "Hierarchy comes from size and weight in one family. No second display face, no coloured headings; emphasis on the land is opacity of land ink.",
+        "section": "typography"
+      },
+      {
+        "name": "The Label Earns Its Caps Rule",
+        "body": "Uppercase tracked labels name a list column or a form field and sit directly above that list or field. They never sit above a headline as an eyebrow.",
+        "section": "typography"
+      },
+      {
+        "name": "The Shoreline Clearance Rule",
+        "body": "Content never touches the coast: every region measures its width from the curve's innermost or outermost point plus 22px, and land content is masked to the land shape.",
+        "section": "layout"
+      },
+      {
+        "name": "The Flat Map Rule",
+        "body": "No surface inside the card is raised. No inner shadows, no glass, no blur, no gradient fills. State is shown by fill colour, ink opacity, a 1.5px hover ring, or a 0.95 press scale.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Capsule Or Coast Rule",
+        "body": "If it is a control, it is a capsule or a circle; if it is a region, it is bounded by the coast. No square buttons, no rectangular cards.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "Do move between listening and working by animating the coast (split 0.56 / swell 56 to split 0.30 / swell 40) on the coast spring; snap it under Reduce Motion.",
+      "Do dye the land from the album art through `ArtworkTint`, keep it flat, and derive Night Land at brightness 0.36 for dark mode.",
+      "Do put fixed capsule ink (#2C2E2A) on every legend colour and on the yellow selection in both themes.",
+      "Do make every new control a capsule or circle: a legend capsule with a 26px ink chip for primary actions, an ink outline capsule for secondary ones.",
+      "Do show selection as a sun-yellow capsule row, and text selection as sun yellow.",
+      "Do crop album art to the lobe (artists to a circle) and leave it photographic and untinted.",
+      "Do keep content 22px clear of the coast and mask land content to the land shape."
+    ],
+    "donts": [
+      "Don't add glass, blur, grain, gradient fills, or inner shadows; the only shadow is the card's 22% ambient lift.",
+      "Don't split the card into rectangular panes, cards or a now-playing footer; the coast is the only divider.",
+      "Don't use the legend colours decoratively or swap their jobs (sun play/select, coral like/error, lilac lyrics, pond active mode).",
+      "Don't use AppKit accent blue for selection, focus or the caret.",
+      "Don't wrap the display title; it stays on one line and scales down.",
+      "Don't place uppercase tracked labels above headlines as eyebrows.",
+      "Don't echo Spotify's own green-and-black identity; the land's hue comes from the album art, and its default is a meadow green on cream paper."
+    ]
+  }
+}

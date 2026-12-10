@@ -67,6 +67,9 @@ final class SpotifyAuthManager: NSObject, @unchecked Sendable {
 
     private let configuration: AppConfiguration
     private let keychain: KeychainStore
+    /// The newest token this run obtained, so a keychain write that fails doesn't throw away a
+    /// token Spotify just issued and force a refresh on every request.
+    private let latestToken = TokenMemory()
     private let clientIDProvider: @Sendable () -> String
     private let session: URLSession
     private let tokenURL = URL(string: "https://accounts.spotify.com/api/token")!
@@ -89,7 +92,7 @@ final class SpotifyAuthManager: NSObject, @unchecked Sendable {
 
     func ensureAuthorized(forceReauthentication: Bool = false) async throws -> SpotifyToken {
         AppLogger.shared.log("ensureAuthorized force=\(forceReauthentication)", category: "auth")
-        if !forceReauthentication, let token = try keychain.loadToken(), !token.isExpired {
+        if !forceReauthentication, let token = try storedToken(), !token.isExpired {
             AppLogger.shared.log("using cached access token", category: "auth")
             return token
         }
@@ -101,16 +104,16 @@ final class SpotifyAuthManager: NSObject, @unchecked Sendable {
             }
 
             let task = Task<SpotifyToken, Error> {
-                if !forceReauthentication, let token = try self.keychain.loadToken(), !token.isExpired {
+                if !forceReauthentication, let token = try self.storedToken(), !token.isExpired {
                     AppLogger.shared.log("using cached access token after waiting", category: "auth")
                     return token
                 }
 
-                if !forceReauthentication, let token = try self.keychain.loadToken(), !token.refreshToken.isEmpty {
+                if !forceReauthentication, let token = try self.storedToken(), !token.refreshToken.isEmpty {
                     do {
                         AppLogger.shared.log("refreshing access token", category: "auth")
                         let refreshed = try await self.refreshToken(token.refreshToken, previousScope: token.scope)
-                        try self.keychain.save(token: refreshed)
+                        self.persist(refreshed)
                         AppLogger.shared.log("token refresh succeeded", category: "auth")
                         return refreshed
                     } catch {
@@ -118,6 +121,7 @@ final class SpotifyAuthManager: NSObject, @unchecked Sendable {
                         guard self.shouldDiscardRefreshToken(after: error) else {
                             throw error
                         }
+                        self.latestToken.set(nil)
                         try? self.keychain.deleteToken()
                     }
                 }
@@ -134,8 +138,8 @@ final class SpotifyAuthManager: NSObject, @unchecked Sendable {
 
                 AppLogger.shared.log("starting interactive auth", category: "auth")
                 let newToken = try await self.authenticateInteractively()
-                try self.keychain.save(token: newToken)
-                AppLogger.shared.log("interactive auth succeeded and token saved", category: "auth")
+                self.persist(newToken)
+                AppLogger.shared.log("interactive auth succeeded", category: "auth")
                 await MainActor.run {
                     self.onAuthorizationSucceeded?()
                 }
@@ -161,11 +165,31 @@ final class SpotifyAuthManager: NSObject, @unchecked Sendable {
     }
 
     func currentToken() throws -> SpotifyToken? {
-        try keychain.loadToken()
+        try storedToken()
     }
 
     func clearStoredAuthorization() throws {
+        latestToken.set(nil)
         try keychain.deleteToken()
+    }
+
+    /// This run's newest token if it has one, otherwise whatever the keychain holds.
+    private func storedToken() throws -> SpotifyToken? {
+        if let token = latestToken.get() {
+            return token
+        }
+        return try keychain.loadToken()
+    }
+
+    /// Keeps the token for this run, then saves it. A failed save is logged rather than thrown:
+    /// the token is valid, and the next successful save catches the keychain up.
+    private func persist(_ token: SpotifyToken) {
+        latestToken.set(token)
+        do {
+            try keychain.save(token: token)
+        } catch {
+            AppLogger.shared.log("couldn't save token to keychain, keeping it in memory: \(error.localizedDescription)", category: "auth")
+        }
     }
 
     func authorizationStateForSearch() async -> SpotifyAuthorizationState {
@@ -173,7 +197,7 @@ final class SpotifyAuthManager: NSObject, @unchecked Sendable {
             return .interactiveLoginInProgress
         }
 
-        guard let token = try? keychain.loadToken() else {
+        guard let token = try? storedToken() else {
             return .requiresInteractiveLogin
         }
 
@@ -471,5 +495,19 @@ private final class LoopbackCallbackServer: @unchecked Sendable {
 
         listener.cancel()
         continuation?.resume(with: result)
+    }
+}
+
+/// A lock-guarded slot for the newest token, readable from any thread.
+private final class TokenMemory: @unchecked Sendable {
+    private let lock = NSLock()
+    private var token: SpotifyToken?
+
+    func get() -> SpotifyToken? {
+        lock.withLock { token }
+    }
+
+    func set(_ newValue: SpotifyToken?) {
+        lock.withLock { token = newValue }
     }
 }

@@ -16,3 +16,13 @@ assets/spotifytray-demo.gif
 .fluxion/
 .playwright-mcp/
 *.profraw
+
+# Impeccable design tooling: keep the design system (design.json, surfaces/),
+# ignore local runtime state, review captures and downloaded references.
+.impeccable/mocks/
+.impeccable/review/
+.impeccable/questions/
+.impeccable/reference/
+.impeccable/tmp/
+.impeccable/hook.cache.json
+.impeccable/config.local.json

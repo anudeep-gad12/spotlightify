@@ -29,7 +29,7 @@ struct BrowsePane: View {
         let artists = results?.artists ?? []
         let albums = results?.albums ?? []
 
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             ColumnHeader(
                 title: artists.isEmpty ? "Albums" : "Artists",
                 meta: results.map { _ in "\(artists.isEmpty ? albums.count : artists.count)" }
@@ -84,9 +84,11 @@ struct BrowsePane: View {
             Spacer()
             Text("\(count)")
         }
-        .font(.system(size: 11, weight: .semibold))
-        .foregroundStyle(Color.inkMuted)
-        .padding(.top, 10)
+        .font(.system(size: 12, weight: .bold))
+        .tracking(0.8)
+        .foregroundStyle(Color.ink)
+        .padding(.horizontal, 12)
+        .padding(.top, 12)
         .padding(.bottom, 4)
     }
 }
@@ -99,12 +101,8 @@ private struct DetailPageView: View {
         VStack(alignment: .leading, spacing: 14) {
             navigationBar
 
-            Rectangle()
-                .fill(Color.separator.opacity(0.7))
-                .frame(height: 1)
-
             pageHeader
-                .padding(.top, 2)
+                .padding(.horizontal, 6)
 
             content
         }
@@ -121,33 +119,32 @@ private struct DetailPageView: View {
             Button {
                 viewModel.popDetail()
             } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(Color.inkFaint)
-                    .frame(width: 20, height: 20)
-                    .contentShape(Rectangle())
+                Image(systemName: "arrow.left")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Color.ink)
+                    .frame(width: 28, height: 28)
+                    .overlay(Circle().strokeBorder(Color.ink.opacity(0.55), lineWidth: 1.2))
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .help("Back (←)")
             .accessibilityLabel("Back")
 
             Text(isArtist ? "Artist" : "Album")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color.inkMuted)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(Color.ink)
                 .textCase(.uppercase)
+                .tracking(0.8)
 
             Spacer()
 
-            Button {
-                viewModel.playCurrentDetail()
-            } label: {
-                Label(isArtist ? "Play artist" : "Play album", systemImage: "play.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .labelStyle(.titleAndIcon)
-            }
-            .modifier(NativeGlassButtonStyle())
-            .controlSize(.small)
-            .help(isArtist ? "Play this artist" : "Play the whole album (⇧↵)")
+            MapCapsule(
+                title: isArtist ? "Play artist" : "Play album",
+                symbol: "play.fill",
+                fill: .sun,
+                help: isArtist ? "Play this artist (⇧↵)" : "Play the whole album (⇧↵)",
+                action: viewModel.playCurrentDetail
+            )
         }
     }
 
@@ -177,15 +174,17 @@ private struct DetailPageView: View {
         HStack(spacing: 12) {
             ArtworkImage(
                 url: artworkURL,
-                size: 56,
+                size: 64,
                 cornerRadius: 10,
                 isCircular: isCircular,
-                placeholderSymbol: isCircular ? "person.fill" : "square.stack"
+                isLobe: !isCircular,
+                placeholderSymbol: isCircular ? "person.fill" : "opticaldisc"
             )
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 17, weight: .bold))
+                    .tracking(-0.3)
                     .foregroundStyle(Color.ink)
                     .lineLimit(2)
 
@@ -196,8 +195,8 @@ private struct DetailPageView: View {
 
                 if let detail, !detail.isEmpty {
                     Text(detail)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.inkFaint)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.inkMuted)
                 }
             }
         }
@@ -214,7 +213,7 @@ private struct DetailPageView: View {
             SelectableList(
                 items: items,
                 selectedIndex: selectedIndex,
-                spacing: 6,
+                spacing: 4,
                 onActivate: viewModel.activateDetailItem(at:)
             ) { index, item in
                 AlbumTrackRow(
@@ -235,14 +234,12 @@ private struct DetailPageView: View {
             }
         case .empty:
             Text(isArtist ? "No albums found" : "No tracks found")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color.inkFaint)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.inkMuted)
+                .padding(.horizontal, 12)
                 .padding(.top, 8)
         case .error(let message):
-            Text(message)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color.orange.opacity(0.9))
-                .padding(.top, 8)
+            PanelEmptyState(title: "Couldn’t load this page", subtitle: message, isError: true)
         }
     }
 }

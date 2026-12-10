@@ -69,7 +69,11 @@ struct ArtworkImage: View {
     var size: CGFloat
     var cornerRadius: CGFloat = 9
     var isCircular = false
+    /// Crop to the guide-map lobe instead of a rounded square.
+    var isLobe = false
     var placeholderSymbol = "music.note"
+    var placeholderFill: Color = .overlayInk.opacity(0.07)
+    var placeholderInk: Color = .inkFaint
 
     @State private var loaded: (url: URL, image: NSImage)?
 
@@ -80,22 +84,28 @@ struct ArtworkImage: View {
                     .resizable()
                     .scaledToFill()
             } else {
-                Color.overlayInk.opacity(0.055)
+                placeholderFill
                     .overlay {
                         Image(systemName: placeholderSymbol)
                             .font(.system(size: max(11, size * 0.3), weight: .medium))
-                            .foregroundStyle(Color.inkFaint)
+                            .foregroundStyle(placeholderInk)
                     }
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: isCircular ? size / 2 : cornerRadius, style: .continuous))
+        .clipShape(clip)
         .task(id: url) {
             guard let url, ArtworkCache.shared.cachedImage(for: url) == nil else { return }
             if let image = await ArtworkCache.shared.image(for: url), !Task.isCancelled {
                 loaded = (url, image)
             }
         }
+    }
+
+    private var clip: AnyShape {
+        if isLobe { return AnyShape(LobeShape()) }
+        if isCircular { return AnyShape(Circle()) }
+        return AnyShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 
     private var displayedImage: NSImage? {
