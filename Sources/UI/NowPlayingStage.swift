@@ -6,6 +6,8 @@ struct NowPlayingStage<AppearanceControls: View>: View {
     let state: NowPlayingState
     let isLiked: Bool
     let isCompact: Bool
+    /// The seek bar and lyrics only follow the song while the panel is on screen.
+    let isPresented: Bool
     /// Setup and sign-in take over the land with a short explanation.
     let gatedTitle: String?
     @ObservedObject var lyrics: LyricsViewModel
@@ -105,7 +107,7 @@ struct NowPlayingStage<AppearanceControls: View>: View {
                 .lineLimit(1)
                 .padding(.top, 6)
 
-            StageLyrics(viewModel: lyrics, summary: summary, isCompact: false, onSeek: onSeek)
+            StageLyrics(viewModel: lyrics, summary: summary, isCompact: false, isPresented: isPresented, onSeek: onSeek)
                 .padding(.top, 18)
                 .frame(maxHeight: .infinity, alignment: .top)
 
@@ -140,7 +142,7 @@ struct NowPlayingStage<AppearanceControls: View>: View {
                 .lineLimit(2)
                 .padding(.top, 4)
 
-            StageLyrics(viewModel: lyrics, summary: summary, isCompact: true, onSeek: onSeek)
+            StageLyrics(viewModel: lyrics, summary: summary, isCompact: true, isPresented: isPresented, onSeek: onSeek)
                 .padding(.top, 16)
 
             Spacer(minLength: 12)
@@ -154,9 +156,9 @@ struct NowPlayingStage<AppearanceControls: View>: View {
 
     private func transport(_ summary: NowPlayingSummary) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            TimelineView(.animation(minimumInterval: 0.25, paused: !summary.isPlaying)) { context in
+            PlaybackClock(interval: .milliseconds(250), isRunning: isPresented && summary.isPlaying) { now in
                 LandSeekBar(
-                    positionMs: summary.progressMs(at: context.date),
+                    positionMs: summary.progressMs(at: now),
                     durationMs: summary.durationMs,
                     onSeek: onSeek
                 )
@@ -223,6 +225,31 @@ struct NowPlayingStage<AppearanceControls: View>: View {
             Spacer(minLength: 0)
         }
         .frame(maxHeight: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Playback clock
+
+/// Redraws its content with the current time at a fixed interval, and stops while nothing needs it.
+/// Not a `TimelineView`: that commits to the window server on every display refresh however
+/// long its interval is, even in a closed window.
+struct PlaybackClock<Content: View>: View {
+    let interval: Duration
+    let isRunning: Bool
+    @ViewBuilder let content: (Date) -> Content
+
+    @State private var tick = 0
+
+    var body: some View {
+        // Reading the tick is what redraws this. The time is always read fresh, never stored.
+        let _ = tick
+        content(Date())
+            .task(id: isRunning) {
+                guard isRunning else { return }
+                while (try? await Task.sleep(for: interval)) != nil {
+                    tick += 1
+                }
+            }
     }
 }
 

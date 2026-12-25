@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		030C21517D2A24A647EE089A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B2F87247E19784FB1F9558A3 /* Assets.xcassets */; };
 		042E6B1381A12B18878036D9 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FB0C2564A072DE56281B22B /* KeychainStore.swift */; };
+		09606B905708043F7C5F5E06 /* PanelIdleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1072CCCFA235863AC34FBD0 /* PanelIdleTests.swift */; };
 		0CC81EB6445D2F4B4147F4E9 /* SetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 735A57B368ABDD1DF671FD1E /* SetupView.swift */; };
 		10F2C5A951F8CF690C53E267 /* Coastline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 881E364FBDC6AA0F3A1ABDC5 /* Coastline.swift */; };
 		1491ACBC2A4B4E84963C20AD /* LyricsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D90BED633A6016998D918193 /* LyricsViewModel.swift */; };
@@ -116,6 +117,7 @@
 		C5C505CA9769E2C4A266B7CC /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		C6E49E47CC9469F0D8BAB6A6 /* SpotifyAPIErrorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyAPIErrorTests.swift; sourceTree = "<group>"; };
 		CDB51C499E37F0793966CBF3 /* PKCETests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PKCETests.swift; sourceTree = "<group>"; };
+		D1072CCCFA235863AC34FBD0 /* PanelIdleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelIdleTests.swift; sourceTree = "<group>"; };
 		D90BED633A6016998D918193 /* LyricsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LyricsViewModel.swift; sourceTree = "<group>"; };
 		DBAC0A8BC28D9D97C58BE848 /* NowPlayingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingTests.swift; sourceTree = "<group>"; };
 		E390DDDA5522BBD48B402D63 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
@@ -185,6 +187,7 @@
 				14B71C689391E517F4D66653 /* KeychainStoreTests.swift */,
 				418EBB68866E1DA794A3BD51 /* LyricsTests.swift */,
 				DBAC0A8BC28D9D97C58BE848 /* NowPlayingTests.swift */,
+				D1072CCCFA235863AC34FBD0 /* PanelIdleTests.swift */,
 				9E7E30BA0DB982D726852198 /* PanelSnapshotTests.swift */,
 				CDB51C499E37F0793966CBF3 /* PKCETests.swift */,
 				B09154552447D365E4838BE6 /* PlaybackCoordinatorTests.swift */,
@@ -448,6 +451,7 @@
 				C8C91DBBA88EB512FBC8563C /* LyricsTests.swift in Sources */,
 				600E90CAEB2BBA0E72E983CD /* NowPlayingTests.swift in Sources */,
 				BB6234D8D7ADE0A139319658 /* PKCETests.swift in Sources */,
+				09606B905708043F7C5F5E06 /* PanelIdleTests.swift in Sources */,
 				FEB182DB7EA3C9E2AD958C7B /* PanelSnapshotTests.swift in Sources */,
 				BB985B1E2FAF19B07857F691 /* PlaybackCoordinatorTests.swift in Sources */,
 				353B669F54EA5CC59100D639 /* ResponseCacheTests.swift in Sources */,

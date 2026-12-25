@@ -91,6 +91,8 @@ final class SearchViewModel: ObservableObject {
     @Published private(set) var nowPlayingRefreshInProgress = false
     /// Known Liked Songs membership by track URI. Missing means "not checked yet".
     @Published private(set) var likedTrackURIs: [String: Bool] = [:]
+    /// Whether the panel is on screen. While it isn't, nothing in it should keep updating.
+    @Published private(set) var isPresented = false
     @Published var setupClientID = ""
     @Published var hasSavedClientID = false
 
@@ -133,7 +135,6 @@ final class SearchViewModel: ObservableObject {
     private var queueTask: Task<Void, Never>?
     private var messageClearTask: Task<Void, Never>?
     private var pendingSelectionOffset = 0
-    private var isPresented = false
     /// Set once Spotify says the token lacks library scopes, to stop asking until the user reconnects.
     private var libraryAccessDenied = false
 

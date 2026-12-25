@@ -93,10 +93,12 @@ final class SearchPanelController: NSWindowController, NSWindowDelegate {
             previousFrontmostApplication = nil
         }
         position(window: window)
+        // Catch up with the song before the panel shows, so its first frame is already right.
+        environment.searchViewModel.setPresented(true)
+        window.contentView?.layoutSubtreeIfNeeded()
         NSApp.activate(ignoringOtherApps: true)
         showWindow(nil)
         window.makeKeyAndOrderFront(nil)
-        environment.searchViewModel.setPresented(true)
         environment.searchViewModel.requestSearchFocus()
         AppLogger.shared.log("show end", category: "panel")
     }

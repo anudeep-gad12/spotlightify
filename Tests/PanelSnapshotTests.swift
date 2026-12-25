@@ -225,7 +225,7 @@ private final class KeyPanel: NSWindow {
 }
 
 /// Answers LRCLIB searches with one synced result.
-private final class StubLyricsProtocol: URLProtocol {
+final class StubLyricsProtocol: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 

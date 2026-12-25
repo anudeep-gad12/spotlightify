@@ -36,6 +36,7 @@ struct SearchPanelView: View {
                 state: viewModel.nowPlayingState,
                 isLiked: viewModel.isLiked(nowPlayingTrackURI),
                 isCompact: isWorking,
+                isPresented: viewModel.isPresented,
                 gatedTitle: gatedTitle,
                 lyrics: lyricsViewModel,
                 appearanceControls: { appearanceControls },

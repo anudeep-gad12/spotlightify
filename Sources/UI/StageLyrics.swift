@@ -6,6 +6,7 @@ struct StageLyrics: View {
     @ObservedObject var viewModel: LyricsViewModel
     let summary: NowPlayingSummary
     let isCompact: Bool
+    let isPresented: Bool
     let onSeek: @MainActor (Int) -> Void
 
     var body: some View {
@@ -22,8 +23,8 @@ struct StageLyrics: View {
         case .loaded(let lyrics) where lyrics.isInstrumental:
             note("Instrumental")
         case .loaded(let lyrics) where lyrics.isSynced:
-            TimelineView(.animation(minimumInterval: 0.1, paused: !summary.isPlaying)) { context in
-                let active = summary.progressMs(at: context.date).flatMap {
+            PlaybackClock(interval: .milliseconds(100), isRunning: isPresented && summary.isPlaying) { now in
+                let active = summary.progressMs(at: now).flatMap {
                     // Light up a line a touch early so it reads as on time.
                     lyrics.activeLineIndex(at: $0 + 250)
                 }
@@ -33,6 +34,8 @@ struct StageLyrics: View {
                     SyncedColumn(lines: lyrics.lines, activeIndex: active, onSeek: onSeek)
                 }
             }
+            // Start fresh on opening, so the column is at the sung line instead of scrolling to it.
+            .id(isPresented)
         case .loaded(let lyrics):
             if isCompact {
                 note("Lyrics aren’t synced for this song")
