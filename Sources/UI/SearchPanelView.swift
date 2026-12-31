@@ -10,7 +10,7 @@ struct SearchPanelView: View {
     }
 
     @ObservedObject var viewModel: SearchViewModel
-    @ObservedObject var lyricsViewModel: LyricsViewModel
+    let lyricsViewModel: LyricsViewModel
     @ObservedObject var appearanceStore: AppearancePreferenceStore
     let onAppearanceChanged: (AppearancePreference) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -50,7 +50,7 @@ struct SearchPanelView: View {
             .frame(maxHeight: .infinity, alignment: .top)
             // Content never shows past the coast, even mid-morph.
             .frame(width: SearchPanelLayout.cardWidth, alignment: .leading)
-            .mask(CoastlineShape(coast))
+            .clipShape(CoastlineShape(coast))
 
             water
                 .padding(.top, 24)
@@ -61,15 +61,24 @@ struct SearchPanelView: View {
         }
         .frame(width: SearchPanelLayout.cardWidth, height: SearchPanelLayout.cardHeight)
         .clipShape(.rect(cornerRadius: SearchPanelLayout.cornerRadius, style: .continuous))
-        .shadow(color: Color.panelShadow.opacity(0.22), radius: 22, y: 10)
+        .background {
+            // Keep the shadow independent of scrolling content and playback updates.
+            RoundedRectangle(cornerRadius: SearchPanelLayout.cornerRadius, style: .continuous)
+                .fill(Color.water)
+                .shadow(color: Color.panelShadow.opacity(0.22), radius: 22, y: 10)
+        }
         .animation(MapMotion.coast(reduceMotion: reduceMotion), value: isWorking)
         .animation(MapMotion.tint, value: landColor)
         .padding(SearchPanelLayout.windowInset)
         .frame(width: SearchPanelLayout.windowWidth, height: SearchPanelLayout.windowHeight)
         // The theme comes only from the panel window's appearance (SearchPanelController.applyAppearance).
         // A SwiftUI preferredColorScheme here would fight it, and never lets go when set back to System.
-        .task(id: nowPlayingArtworkURL) {
+        .task(id: viewModel.isPresented ? nowPlayingArtworkURL : nil) {
+            guard viewModel.isPresented else { return }
             await updateLandColor()
+        }
+        .onChange(of: nowPlayingSummary == nil) {
+            if nowPlayingSummary == nil { landBase = ArtworkTint.defaultLand }
         }
         .onAppear {
             requestFocus()
@@ -415,10 +424,7 @@ struct SearchPanelView: View {
 
     private func updateLandColor() async {
         // Keep the current land while art for a new track is still on its way.
-        guard let url = nowPlayingArtworkURL else {
-            if nowPlayingSummary == nil { landBase = ArtworkTint.defaultLand }
-            return
-        }
+        guard let url = nowPlayingArtworkURL else { return }
         let color = await ArtworkCache.shared.landColor(for: url)
         guard !Task.isCancelled else { return }
         landBase = color ?? ArtworkTint.defaultLand
@@ -445,7 +451,7 @@ struct SearchPanelView: View {
         switch viewModel.activeMode {
         case .search:
             if let results = viewModel.searchResults {
-                return "\(results.tracks.count)"
+                return "\(results.trackItems.count)"
             }
             return ""
         case .recent:

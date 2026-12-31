@@ -37,6 +37,17 @@ final class LyricsTests: XCTestCase {
         XCTAssertEqual(lines.map(\.text), ["One", "", "Two"])
     }
 
+    func testHighlightScheduleSkipsDuplicateTimesAndStopsAtLastLine() throws {
+        let lyrics = try XCTUnwrap(Lyrics.make(
+            synced: "[00:02.00] A\n[00:02.00] B\n[00:12.00] C", plain: nil, instrumental: false
+        ))
+        XCTAssertNil(lyrics.highlightedLine(at: 1_749))
+        XCTAssertEqual(lyrics.nextHighlightChange(after: 0), 1_750)
+        XCTAssertEqual(lyrics.highlightedLine(at: 1_750), 1)
+        XCTAssertEqual(lyrics.nextHighlightChange(after: 1_750), 11_750)
+        XCTAssertNil(lyrics.nextHighlightChange(after: 11_750))
+    }
+
     func testActiveLineFollowsPosition() throws {
         let lyrics = try XCTUnwrap(Lyrics.make(synced: """
         [00:05.00] A

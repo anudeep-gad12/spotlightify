@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Lyrics on the land. Listening: a synced column with the sung line large and its neighbours
-/// faded. Working: just the line being sung. Click a line to jump there.
+/// Scrollable lyrics in both layouts. Click a timed line to jump there.
 struct StageLyrics: View {
     @ObservedObject var viewModel: LyricsViewModel
     let summary: NowPlayingSummary
@@ -10,7 +9,8 @@ struct StageLyrics: View {
     let onSeek: @MainActor (Int) -> Void
 
     var body: some View {
-        if viewModel.isEnabled {
+        // Drop the scroll hierarchy on close. Reopening starts at the current line.
+        if isPresented && viewModel.isEnabled {
             content
         }
     }
@@ -23,25 +23,14 @@ struct StageLyrics: View {
         case .loaded(let lyrics) where lyrics.isInstrumental:
             note("Instrumental")
         case .loaded(let lyrics) where lyrics.isSynced:
-            PlaybackClock(interval: .milliseconds(100), isRunning: isPresented && summary.isPlaying) { now in
-                let active = summary.progressMs(at: now).flatMap {
-                    // Light up a line a touch early so it reads as on time.
-                    lyrics.activeLineIndex(at: $0 + 250)
-                }
-                if isCompact {
-                    CurrentLine(lines: lyrics.lines, activeIndex: active)
-                } else {
-                    SyncedColumn(lines: lyrics.lines, activeIndex: active, onSeek: onSeek)
-                }
+            PlaybackClock(summary: summary, isPresented: isPresented, nextChange: lyrics.nextHighlightChange) { position in
+                let active = position.flatMap(lyrics.highlightedLine)
+                SyncedColumn(lines: lyrics.lines, activeIndex: active, isCompact: isCompact, onSeek: onSeek)
+                    .id(summary.trackURI ?? summary.title)
             }
-            // Start fresh on opening, so the column is at the sung line instead of scrolling to it.
-            .id(isPresented)
         case .loaded(let lyrics):
-            if isCompact {
-                note("Lyrics aren’t synced for this song")
-            } else {
-                PlainColumn(lines: lyrics.lines)
-            }
+            PlainColumn(lines: lyrics.lines, isCompact: isCompact)
+                .id(summary.trackURI ?? summary.title)
         case .unavailable:
             note("No lyrics for this one")
         case .failed:
@@ -66,75 +55,62 @@ struct StageLyrics: View {
     }
 }
 
-/// The line being sung and the two after it, for the compact land.
-private struct CurrentLine: View {
-    let lines: [LyricLine]
-    let activeIndex: Int?
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        let start = activeIndex ?? 0
-        let upcoming = Array(lines.dropFirst(start + (activeIndex == nil ? 0 : 1)).prefix(2))
-
-        VStack(alignment: .leading, spacing: 8) {
-            Text(display(activeIndex.map { lines[$0].text }))
-                .font(.system(size: 17, weight: .bold))
-                .tracking(-0.3)
-                .lineLimit(3)
-                .fixedSize(horizontal: false, vertical: true)
-
-            ForEach(upcoming) { line in
-                Text(display(line.text))
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.landInk.opacity(0.7))
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .id(activeIndex ?? -1)
-        .transition(.opacity.combined(with: .offset(y: 6)))
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: activeIndex)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func display(_ text: String?) -> String {
-        guard let text else { return "♪" }
-        return text.isEmpty ? "♪" : text
-    }
-}
-
-/// Synced lyrics for the swollen land, keeping the sung line in the upper third.
+/// Keep the sung line in the upper third unless the user is browsing.
 private struct SyncedColumn: View {
     let lines: [LyricLine]
     let activeIndex: Int?
+    let isCompact: Bool
     let onSeek: @MainActor (Int) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isBrowsing = false
 
     var body: some View {
         GeometryReader { geometry in
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
-                            LyricRow(text: line.text, emphasis: emphasis(for: index))
+                    VStack(alignment: .leading, spacing: isCompact ? 8 : 10) {
+                        ForEach(lines) { line in
+                            LyricRow(text: line.text, emphasis: emphasis(for: line.id), isCompact: isCompact)
                                 .id(line.id)
                                 .contentShape(Rectangle())
                                 .onTapGesture {
-                                    if let time = line.timeMs { onSeek(time) }
+                                    guard let time = line.timeMs else { return }
+                                    isBrowsing = false
+                                    if line.id == activeIndex { scroll(proxy, animated: true) }
+                                    onSeek(time)
                                 }
                                 .help(line.timeMs.map { "Jump to \(PlaybackTime.format($0))" } ?? "")
                         }
                     }
                     .padding(.top, geometry.size.height * 0.2)
                     .padding(.bottom, geometry.size.height * 0.7)
+                    .background {
+                        LyricScrollObserver {
+                            if !isBrowsing { isBrowsing = true }
+                        }
+                        .allowsHitTesting(false)
+                    }
                 }
                 .scrollIndicators(.hidden)
+                .mask(Self.edgeFade)
                 .onAppear { scroll(proxy, animated: false) }
-                .onChange(of: activeIndex) { scroll(proxy, animated: true) }
+                .onChange(of: activeIndex) {
+                    if !isBrowsing { scroll(proxy, animated: true) }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if isBrowsing {
+                        MapCapsule(
+                            title: "Sync", symbol: "waveform", fill: .lilac,
+                            help: "Return to the current lyric and resume auto-scroll"
+                        ) {
+                            isBrowsing = false
+                            scroll(proxy, animated: true)
+                        }
+                        .padding(.bottom, 6)
+                    }
+                }
             }
-            .mask(Self.fade(height: geometry.size.height))
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: activeIndex)
     }
@@ -142,12 +118,12 @@ private struct SyncedColumn: View {
     /// Where the sung line sits, as a fraction of the column height.
     private static let anchor: CGFloat = 0.3
 
-    /// Fades the column's bottom edge. The top needs no mask: lines more than one behind the
-    /// sung line are fully transparent (see `emphasis`), so nothing above it can peek through.
-    private static func fade(height: CGFloat) -> LinearGradient {
+    /// Fade at the viewport edges, not by distance from the current lyric.
+    private static var edgeFade: LinearGradient {
         LinearGradient(
             stops: [
-                .init(color: .black, location: 0),
+                .init(color: .clear, location: 0),
+                .init(color: .black, location: 0.12),
                 .init(color: .black, location: 0.8),
                 .init(color: .clear, location: 1)
             ],
@@ -159,8 +135,7 @@ private struct SyncedColumn: View {
     private func emphasis(for index: Int) -> LyricRow.Emphasis {
         guard let activeIndex else { return .upcoming }
         if index == activeIndex { return .active }
-        if index == activeIndex - 1 { return .past }
-        return index < activeIndex ? .gone : .upcoming
+        return index < activeIndex ? .past : .upcoming
     }
 
     private func scroll(_ proxy: ScrollViewProxy, animated: Bool) {
@@ -175,14 +150,40 @@ private struct SyncedColumn: View {
     }
 }
 
+/// AppKit reports user scrolling (including mouse wheels) separately from scrollTo.
+private struct LyricScrollObserver: NSViewRepresentable {
+    let onScroll: () -> Void
+
+    func makeNSView(context: Context) -> ObserverView { ObserverView() }
+
+    func updateNSView(_ view: ObserverView, context: Context) {
+        view.onScroll = onScroll
+    }
+
+    final class ObserverView: NSView {
+        var onScroll: (() -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            let center = NotificationCenter.default
+            center.removeObserver(self, name: NSScrollView.didLiveScrollNotification, object: nil)
+            guard window != nil, let scrollView = enclosingScrollView else { return }
+            center.addObserver(self, selector: #selector(didScroll), name: NSScrollView.didLiveScrollNotification, object: scrollView)
+        }
+
+        @objc private func didScroll(_ notification: Notification) { onScroll?() }
+    }
+}
+
 private struct PlainColumn: View {
     let lines: [LyricLine]
+    let isCompact: Bool
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
+            LazyVStack(alignment: .leading, spacing: 6) {
                 ForEach(lines) { line in
-                    LyricRow(text: line.text, emphasis: .plain)
+                    LyricRow(text: line.text, emphasis: .plain, isCompact: isCompact)
                 }
             }
             .padding(.vertical, 10)
@@ -195,29 +196,29 @@ private struct LyricRow: View {
     enum Emphasis {
         case active
         case past
-        /// Sung more than a line ago: kept in the scroll for seeking, but invisible.
-        case gone
         case upcoming
         case plain
     }
 
     let text: String
     let emphasis: Emphasis
+    let isCompact: Bool
 
     var body: some View {
         Text(text.isEmpty ? "♪" : text)
             .font(.system(size: size, weight: emphasis == .active ? .bold : .semibold))
-            .tracking(emphasis == .active ? -0.6 : -0.2)
+            .tracking(emphasis == .active ? (isCompact ? -0.3 : -0.6) : -0.2)
             .foregroundStyle(Color.landInk.opacity(opacity))
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var size: CGFloat {
+        if isCompact { return emphasis == .active ? 17 : 14 }
         switch emphasis {
         case .active: return 26
         case .plain: return 16
-        case .past, .gone, .upcoming: return 18
+        case .past, .upcoming: return 18
         }
     }
 
@@ -225,7 +226,6 @@ private struct LyricRow: View {
         switch emphasis {
         case .active: return 1
         case .past: return 0.62
-        case .gone: return 0
         case .upcoming: return 0.74
         case .plain: return 0.85
         }

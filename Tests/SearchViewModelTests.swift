@@ -18,6 +18,26 @@ final class SearchViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func testSearchNavigationPerformance() {
+        let model = makeViewModel()
+        model.applySearchResults(SearchResults(
+            tracks: (0..<8).map { makeTrack(id: "song-\($0)", name: "Song") },
+            albums: (0..<8).map { makeAlbum(id: "album-\($0)") },
+            artists: (0..<3).map { makeArtist(id: "artist-\($0)") }
+        ))
+        measure {
+            for _ in 0..<500 {
+                model.moveSelection(by: 1)
+                model.moveRight()
+                model.moveSelection(by: -1)
+                model.moveLeft()
+            }
+        }
+        XCTAssertEqual(model.selectedIndex, 0)
+        XCTAssertEqual(model.focus, .main)
+    }
+
+    @MainActor
     func testHorizontalArrowsSwitchColumnsWithoutOpeningDetail() {
         let model = makeViewModel()
         model.applySearchResults(SearchResults(

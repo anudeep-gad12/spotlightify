@@ -26,28 +26,27 @@ struct BrowsePane: View {
     @ViewBuilder
     private var browseList: some View {
         let results = viewModel.searchResults
-        let artists = results?.artists ?? []
-        let albums = results?.albums ?? []
+        let artistCount = results?.artistCount ?? 0
 
         VStack(alignment: .leading, spacing: 12) {
             ColumnHeader(
-                title: artists.isEmpty ? "Albums" : "Artists",
-                meta: results.map { _ in "\(artists.isEmpty ? albums.count : artists.count)" }
+                title: artistCount == 0 ? "Albums" : "Artists",
+                meta: results.map { "\(artistCount == 0 ? $0.albumCount : artistCount)" }
             )
 
             if viewModel.panelState == .loading {
                 PanelLoadingState(title: "", rows: 4, isCompact: true)
-            } else if artists.isEmpty && albums.isEmpty {
-                PanelEmptyState(title: "No artists or albums", subtitle: "Try another title or artist.")
+            } else if let results, !results.browseItems.isEmpty {
+                browseScroll(results)
             } else {
-                browseScroll(artists: artists, albums: albums)
+                PanelEmptyState(title: "No artists or albums", subtitle: "Try another title or artist.")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func browseScroll(artists: [SpotifyArtistItem], albums: [SpotifyAlbumItem]) -> some View {
-        let items = viewModel.browseItems
+    private func browseScroll(_ results: SearchResults) -> some View {
+        let items = results.browseItems
         let selectedIndex = viewModel.focus == .browse ? viewModel.browseIndex : nil
 
         return ScrollViewReader { proxy in
@@ -55,8 +54,8 @@ struct BrowsePane: View {
                 LazyVStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         // Artists lead the column; albums get an inline label beneath them.
-                        if index == artists.count, !artists.isEmpty {
-                            albumsLabel(count: albums.count)
+                        if index == results.artistCount, results.artistCount > 0 {
+                            albumsLabel(count: results.albumCount)
                         }
 
                         BrowseRow(item: item, isSelected: index == selectedIndex)

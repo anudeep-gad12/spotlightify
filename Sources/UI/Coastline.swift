@@ -278,18 +278,17 @@ enum ArtworkTint {
     /// Relative luminance the land must reach so #2C2E2A ink clears 4.5:1 with margin.
     static let minimumLuminance: CGFloat = 0.36
 
-    static func landColor(for image: NSImage) -> NSColor? {
+    static func landColor(for cgImage: CGImage) -> NSColor? {
         let side = 24
-        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
-              let context = CGContext(
-                data: nil,
-                width: side,
-                height: side,
-                bitsPerComponent: 8,
-                bytesPerRow: side * 4,
-                space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              )
+        guard let context = CGContext(
+            data: nil,
+            width: side,
+            height: side,
+            bitsPerComponent: 8,
+            bytesPerRow: side * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )
         else { return nil }
 
         context.interpolationQuality = .medium
@@ -374,12 +373,12 @@ enum ArtworkTint {
 extension ArtworkCache {
     /// The land colour for a piece of album art, computed once per URL.
     func landColor(for url: URL) async -> NSColor? {
-        if let cached = LandColorStore.shared.colors[url] {
+        if let cached = LandColorStore.shared.colors.value(for: url) {
             return cached
         }
-        guard let image = await image(for: url) else { return nil }
+        guard let image = await image(for: ArtworkRequest(url: url, points: 132)), !Task.isCancelled else { return nil }
         let color = ArtworkTint.landColor(for: image)
-        LandColorStore.shared.colors[url] = .some(color)
+        LandColorStore.shared.colors.insert(color, for: url)
         return color
     }
 }
@@ -387,5 +386,5 @@ extension ArtworkCache {
 @MainActor
 private final class LandColorStore {
     static let shared = LandColorStore()
-    var colors: [URL: NSColor?] = [:]
+    var colors = ResponseCache<URL, NSColor?>(capacity: 128, timeToLive: 24 * 60 * 60)
 }

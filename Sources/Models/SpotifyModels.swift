@@ -64,11 +64,14 @@ extension Array where Element == SpotifyImage {
     /// Spotify returns roughly 640, 300 and 64 px renditions. Rows render at 40–56 pt,
     /// so the smallest rendition that still covers a 2x display avoids downloading 640 px art.
     func preferredURL(minimumPixels: Int = 112) -> URL? {
-        let sized = filter { $0.width != nil }.sorted { ($0.width ?? 0) < ($1.width ?? 0) }
-        if let match = sized.first(where: { ($0.width ?? 0) >= minimumPixels }) {
-            return match.url
+        var best: SpotifyImage?
+        var largest: SpotifyImage?
+        for image in self {
+            guard let width = image.width else { continue }
+            if width >= minimumPixels, width < (best?.width ?? .max) { best = image }
+            if width >= (largest?.width ?? .min) { largest = image }
         }
-        return sized.last?.url ?? first?.url
+        return best?.url ?? largest?.url ?? first?.url
     }
 }
 

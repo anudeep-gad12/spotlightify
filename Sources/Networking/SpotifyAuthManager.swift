@@ -126,23 +126,11 @@ final class SpotifyAuthManager: NSObject, @unchecked Sendable {
                     }
                 }
 
-                await MainActor.run {
-                    self.isInteractiveAuthInProgress = true
-                }
-
-                defer {
-                    Task { @MainActor in
-                        self.isInteractiveAuthInProgress = false
-                    }
-                }
-
                 AppLogger.shared.log("starting interactive auth", category: "auth")
-                let newToken = try await self.authenticateInteractively()
+                let newToken = try await self.runInteractiveLogin()
                 self.persist(newToken)
                 AppLogger.shared.log("interactive auth succeeded", category: "auth")
-                await MainActor.run {
-                    self.onAuthorizationSucceeded?()
-                }
+                self.onAuthorizationSucceeded?()
                 return newToken
             }
 
@@ -206,6 +194,13 @@ final class SpotifyAuthManager: NSObject, @unchecked Sendable {
         }
 
         return .requiresInteractiveLogin
+    }
+
+    @MainActor
+    private func runInteractiveLogin() async throws -> SpotifyToken {
+        isInteractiveAuthInProgress = true
+        defer { isInteractiveAuthInProgress = false }
+        return try await authenticateInteractively()
     }
 
     private func authenticateInteractively() async throws -> SpotifyToken {

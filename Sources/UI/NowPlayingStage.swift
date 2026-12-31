@@ -23,7 +23,8 @@ struct NowPlayingStage<AppearanceControls: View>: View {
     }
 
     private var lyricsRequest: LyricsRequest? {
-        summary.flatMap(LyricsRequest.init(summary:))
+        guard isPresented, lyrics.isEnabled, gatedTitle == nil else { return nil }
+        return summary.flatMap(LyricsRequest.init(summary:))
     }
 
     var body: some View {
@@ -48,8 +49,8 @@ struct NowPlayingStage<AppearanceControls: View>: View {
             .transition(.opacity)
         }
         .foregroundStyle(Color.landInk)
-        .task(id: "\(lyricsRequest?.id ?? "")|\(lyrics.isEnabled)") {
-            guard lyrics.isEnabled, let lyricsRequest else { return }
+        .task(id: lyricsRequest?.id) {
+            guard let lyricsRequest else { return }
             await lyrics.load(lyricsRequest)
         }
     }
@@ -85,7 +86,7 @@ struct NowPlayingStage<AppearanceControls: View>: View {
     private func expandedPlaying(_ summary: NowPlayingSummary) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ArtworkImage(
-                url: summary.artworkURL,
+                url: isPresented ? summary.artworkURL : nil,
                 size: 132,
                 isLobe: true,
                 placeholderFill: Color.landInk.opacity(0.1),
@@ -121,7 +122,7 @@ struct NowPlayingStage<AppearanceControls: View>: View {
     private func compactPlaying(_ summary: NowPlayingSummary) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ArtworkImage(
-                url: summary.artworkURL,
+                url: isPresented ? summary.artworkURL : nil,
                 size: 92,
                 isLobe: true,
                 placeholderFill: Color.landInk.opacity(0.1),
@@ -144,8 +145,8 @@ struct NowPlayingStage<AppearanceControls: View>: View {
 
             StageLyrics(viewModel: lyrics, summary: summary, isCompact: true, isPresented: isPresented, onSeek: onSeek)
                 .padding(.top, 16)
-
-            Spacer(minLength: 12)
+                .padding(.bottom, 12)
+                .frame(maxHeight: .infinity, alignment: .top)
 
             transport(summary)
                 .padding(.bottom, 24)
@@ -156,9 +157,12 @@ struct NowPlayingStage<AppearanceControls: View>: View {
 
     private func transport(_ summary: NowPlayingSummary) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            PlaybackClock(interval: .milliseconds(250), isRunning: isPresented && summary.isPlaying) { now in
+            PlaybackClock(summary: summary, isPresented: isPresented, nextChange: { position in
+                let nextSecond = position - position % 1_000 + 1_000
+                return min(nextSecond, summary.durationMs ?? nextSecond)
+            }) { position in
                 LandSeekBar(
-                    positionMs: summary.progressMs(at: now),
+                    positionMs: position,
                     durationMs: summary.durationMs,
                     onSeek: onSeek
                 )
@@ -230,25 +234,30 @@ struct NowPlayingStage<AppearanceControls: View>: View {
 
 // MARK: - Playback clock
 
-/// Redraws its content with the current time at a fixed interval, and stops while nothing needs it.
-/// Not a `TimelineView`: that commits to the window server on every display refresh however
-/// long its interval is, even in a closed window.
+/// Sleep until the next visible change instead of polling. A new sample or seek
+/// changes the deadline, so SwiftUI cancels the old sleep and re-aligns it.
 struct PlaybackClock<Content: View>: View {
-    let interval: Duration
-    let isRunning: Bool
-    @ViewBuilder let content: (Date) -> Content
+    let summary: NowPlayingSummary
+    let isPresented: Bool
+    let nextChange: (Int) -> Int?
+    @ViewBuilder let content: (Int?) -> Content
 
     @State private var tick = 0
 
     var body: some View {
-        // Reading the tick is what redraws this. The time is always read fresh, never stored.
         let _ = tick
-        content(Date())
-            .task(id: isRunning) {
-                guard isRunning else { return }
-                while (try? await Task.sleep(for: interval)) != nil {
-                    tick += 1
-                }
+        let position = summary.progressMs(at: Date())
+        let deadline = isPresented ? position.flatMap {
+            summary.nextDisplayUpdate(at: $0, nextChange: nextChange)
+        } : nil
+        content(position)
+            .task(id: deadline) {
+                guard let deadline else { return }
+                // Round beyond the millisecond boundary used by progressMs(at:).
+                let delay = max(0, deadline.timeIntervalSinceNow) + 0.001
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled else { return }
+                tick += 1
             }
     }
 }

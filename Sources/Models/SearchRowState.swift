@@ -13,23 +13,20 @@ enum SearchFocus: Equatable {
 struct SearchResults: Equatable {
     static let maxArtists = 3
 
-    let tracks: [SpotifyTrack]
-    let albums: [SpotifyAlbumItem]
-    let artists: [SpotifyArtistItem]
+    // Store rows once, in navigation order, rather than rebuilding both columns on every key.
+    let trackItems: [TrackListItem]
+    let browseItems: [BrowseItem]
+    let artistCount: Int
+    var albumCount: Int { browseItems.count - artistCount }
 
     init(tracks: [SpotifyTrack] = [], albums: [SpotifyAlbumItem] = [], artists: [SpotifyArtistItem] = []) {
-        self.tracks = tracks
-        self.albums = albums
-        self.artists = artists
+        trackItems = tracks.map { TrackListItem(track: $0) }
+        browseItems = artists.map(BrowseItem.artist) + albums.map(BrowseItem.album)
+        artistCount = artists.count
     }
 
     var isEmpty: Bool {
-        tracks.isEmpty && albums.isEmpty && artists.isEmpty
-    }
-
-    /// Artists first, then albums: the order of the right-hand column.
-    var browseItems: [BrowseItem] {
-        artists.map(BrowseItem.artist) + albums.map(BrowseItem.album)
+        trackItems.isEmpty && browseItems.isEmpty
     }
 }
 

@@ -71,9 +71,9 @@ final class PanelIdleTests: XCTestCase {
 
         XCTAssertLessThanOrEqual(closed, 3, "The panel keeps redrawing before it was ever opened")
         XCTAssertLessThanOrEqual(closedAgain, 3, "The panel keeps redrawing after it was closed")
-        // The lyrics tick 10 times a second and the seek bar 4; a 60 Hz display would add 60 or more.
-        XCTAssertGreaterThan(open, 3, "The panel stopped following the song while open")
-        XCTAssertLessThan(open, 40, "The panel redraws on every display refresh while open")
+        // Only the elapsed second changes here. Allow for scheduling jitter on a busy Mac.
+        XCTAssertGreaterThan(open, 0, "The panel stopped following the song while open")
+        XCTAssertLessThanOrEqual(open, 3, "Playback is polling between visible changes")
     }
 
     /// Redraws in one second, after letting the previous change settle.

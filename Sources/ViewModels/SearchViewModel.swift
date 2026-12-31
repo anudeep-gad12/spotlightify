@@ -43,6 +43,12 @@ struct NowPlayingSummary: Equatable {
         return max(0, durationMs - position)
     }
 
+    func nextDisplayUpdate(at position: Int, nextChange: (Int) -> Int?) -> Date? {
+        guard isPlaying, let progressMs, let next = nextChange(position),
+              next > position, next <= (durationMs ?? .max) else { return nil }
+        return sampledAt.addingTimeInterval(Double(next - progressMs) / 1_000)
+    }
+
     func with(isPlaying: Bool? = nil, progressMs: Int?, sampledAt: Date) -> NowPlayingSummary {
         NowPlayingSummary(
             trackURI: trackURI,
@@ -88,7 +94,7 @@ final class SearchViewModel: ObservableObject {
     @Published private(set) var nowPlayingState: NowPlayingState = .hidden {
         didSet { nowPlayingStateDidChange(from: oldValue) }
     }
-    @Published private(set) var nowPlayingRefreshInProgress = false
+    var nowPlayingRefreshInProgress: Bool { nowPlayingTask != nil }
     /// Known Liked Songs membership by track URI. Missing means "not checked yet".
     @Published private(set) var likedTrackURIs: [String: Bool] = [:]
     /// Whether the panel is on screen. While it isn't, nothing in it should keep updating.
@@ -115,8 +121,11 @@ final class SearchViewModel: ObservableObject {
     private var searchTask: Task<Void, Never>?
     private var debounceTask: Task<Void, Never>?
     private var detailTask: Task<Void, Never>?
+    private var presentationTask: Task<Void, Never>?
     private var nowPlayingTask: Task<Void, Never>?
-    private var nowPlayingRefreshID = UUID()
+    private var playbackReadAt: ContinuousClock.Instant?
+    private var recentReadAt: ContinuousClock.Instant?
+    private var likedChecks: [String: Task<Void, Never>] = [:]
     private var trackEndRefreshTask: Task<Void, Never>?
     private var lastPlayerEvent: LocalPlayerEvent?
     /// How long a local broadcast outranks a disagreeing Web API read.
@@ -152,7 +161,7 @@ final class SearchViewModel: ObservableObject {
     }
 
     var searchTrackItems: [TrackListItem] {
-        (searchResults?.tracks ?? []).map { TrackListItem(track: $0) }
+        searchResults?.trackItems ?? []
     }
 
     var browseItems: [BrowseItem] {
@@ -211,17 +220,19 @@ final class SearchViewModel: ObservableObject {
     // MARK: Presentation
 
     func setPresented(_ presented: Bool) {
+        guard isPresented != presented else { return }
         isPresented = presented
+        if !presented { presentationTask?.cancel() }
     }
 
     func prepareForPresentation() {
-        clearMessage()
+        presentationTask?.cancel()
+        if inlineMessage != nil { clearMessage() }
+        debounceTask?.cancel()
         searchTask?.cancel()
-        nowPlayingTask?.cancel()
-        recentTask?.cancel()
         queueTask?.cancel()
-        recentState = .idle
-        queueState = .idle
+        if queueState != .idle { queueState = .idle }
+        if activeMode == .recent { resetSelection() }
 
         guard isSpotifyConfigured?() != false else {
             nowPlayingState = .hidden
@@ -229,8 +240,9 @@ final class SearchViewModel: ObservableObject {
             return
         }
 
-        Task {
+        presentationTask = Task {
             let authorizationState = await apiClient.authorizationStateForSearch()
+            guard !Task.isCancelled else { return }
 
             switch authorizationState {
             case .requiresInteractiveLogin:
@@ -238,19 +250,22 @@ final class SearchViewModel: ObservableObject {
             case .interactiveLoginInProgress:
                 showAuthenticationRequired("Finish Spotify login in the browser.")
             case .ready:
-                refreshNowPlaying()
+                if !canShowNowPlaying { panelState = .helper }
+                refreshPlaybackOnOpen()
                 switch activeMode {
                 case .search:
                     if query.isEmpty {
-                        resetSelection()
-                        panelState = .helper
+                        if panelState != .helper {
+                            resetSelection()
+                            panelState = .helper
+                        }
                     } else {
                         performSearch(for: query)
                     }
                 case .recent:
-                    fetchRecentTracks(force: true)
+                    fetchRecentTracks()
                 case .queue:
-                    fetchQueue(force: true)
+                    fetchQueue(force: false)
                 }
             }
         }
@@ -270,7 +285,7 @@ final class SearchViewModel: ObservableObject {
                 performSearch(for: query)
             }
         case .recent:
-            fetchRecentTracks(force: false)
+            fetchRecentTracks()
         case .queue:
             fetchQueue(force: false)
         }
@@ -298,13 +313,18 @@ final class SearchViewModel: ObservableObject {
             return
         }
 
+        let current: Int
         switch focus {
-        case .main:
-            selectedIndex = clamp(selectedIndex + offset, count: count)
-        case .browse:
-            browseIndex = clamp(browseIndex + offset, count: count)
-        case .detail:
-            detailStack[detailStack.count - 1].selectedIndex = clamp(detailStack[detailStack.count - 1].selectedIndex + offset, count: count)
+        case .main: current = selectedIndex
+        case .browse: current = browseIndex
+        case .detail: current = detailStack[detailStack.count - 1].selectedIndex
+        }
+        let next = clamp(current + offset, count: count)
+        guard next != current else { return }
+        switch focus {
+        case .main: selectedIndex = next
+        case .browse: browseIndex = next
+        case .detail: detailStack[detailStack.count - 1].selectedIndex = next
         }
     }
 
@@ -489,8 +509,14 @@ final class SearchViewModel: ObservableObject {
         }
     }
 
-    /// Call after a fresh login so newly granted scopes are used.
+    /// Never reuse account-specific reads across sign-outs or reconnects.
     func resetLibraryAccess() {
+        cancelNowPlayingRefresh()
+        for task in likedChecks.values { task.cancel() }
+        likedChecks.removeAll()
+        recentTask?.cancel()
+        recentReadAt = nil
+        recentState = .idle
         libraryAccessDenied = false
         likedTrackURIs.removeAll()
     }
@@ -575,16 +601,13 @@ final class SearchViewModel: ObservableObject {
         trustedPositionAt = now
     }
 
-    func retrySearchIfNeeded() {
-        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        performSearch(for: query)
-    }
-
     func setLoginInProgress(_ inProgress: Bool) {
         loginInProgress = inProgress
     }
 
     func presentSetup(clientID: String, hasSavedClientID: Bool) {
+        presentationTask?.cancel()
+        cancelNowPlayingRefresh()
         searchTask?.cancel()
         recentTask?.cancel()
         queueTask?.cancel()
@@ -617,29 +640,36 @@ final class SearchViewModel: ObservableObject {
 
     // MARK: Now playing
 
+    /// Only a passive reopen can reuse a read. Commands and track changes always refresh.
+    private func refreshPlaybackOnOpen() {
+        guard !nowPlayingRefreshInProgress else { return }
+        if let playbackReadAt, playbackReadAt.duration(to: .now) < .seconds(3) {
+            switch nowPlayingState {
+            case .hidden: return
+            case .showing(let summary) where summary.remainingMs(at: Date()) != 0:
+                if isPresented { checkLikedState(for: summary.trackURI) }
+                return
+            default: break
+            }
+        }
+        refreshNowPlaying()
+    }
+
     func refreshNowPlaying() {
-        nowPlayingTask?.cancel()
-        let refreshID = UUID()
-        nowPlayingRefreshID = refreshID
+        cancelNowPlayingRefresh()
 
         guard canShowNowPlaying else {
             nowPlayingState = .hidden
-            nowPlayingRefreshInProgress = false
             return
         }
 
-        if case .showing = nowPlayingState {
-            nowPlayingRefreshInProgress = true
-        } else {
+        if nowPlayingState == .hidden {
             nowPlayingState = .loading
-            nowPlayingRefreshInProgress = false
         }
 
         nowPlayingTask = Task {
             defer {
-                if nowPlayingRefreshID == refreshID {
-                    nowPlayingRefreshInProgress = false
-                }
+                if !Task.isCancelled { nowPlayingTask = nil }
             }
 
             var attempt = 1
@@ -652,6 +682,7 @@ final class SearchViewModel: ObservableObject {
                     let resolved: NowPlayingSummary?
                     switch Self.reconcile(fetched, withLocalEvent: lastPlayerEvent, now: Date()) {
                     case .accept(let summary):
+                        playbackReadAt = .now
                         resolved = summary
                     case .stale where attempt < Self.staleRefreshAttempts:
                         // The Web API trails the desktop app by a second or so after a track change.
@@ -700,6 +731,7 @@ final class SearchViewModel: ObservableObject {
         guard canShowNowPlaying else { return }
 
         if event.state == .stopped {
+            recentReadAt = nil
             cancelNowPlayingRefresh()
             nowPlayingState = .hidden
             return
@@ -710,7 +742,9 @@ final class SearchViewModel: ObservableObject {
             return
         }
 
+        recentReadAt = nil
         guard event.title != nil else {
+            playbackReadAt = nil
             if isPresented { refreshNowPlaying() }
             return
         }
@@ -803,8 +837,11 @@ final class SearchViewModel: ObservableObject {
     }
 
     func refreshQueueAfterPlaybackChange() {
-        if activeMode == .queue || queueState.hasLoadedContent {
+        if isPresented && activeMode == .queue {
             fetchQueue(force: true)
+        } else {
+            queueTask?.cancel()
+            if queueState != .idle { queueState = .idle }
         }
     }
 
@@ -815,8 +852,8 @@ final class SearchViewModel: ObservableObject {
 
     private func cancelNowPlayingRefresh() {
         nowPlayingTask?.cancel()
-        nowPlayingRefreshID = UUID()
-        nowPlayingRefreshInProgress = false
+        nowPlayingTask = nil
+        playbackReadAt = nil
     }
 
     // MARK: Search results
@@ -836,13 +873,13 @@ final class SearchViewModel: ObservableObject {
 
         panelState = .results(results)
         // Pending arrow presses made while loading belong to the first nonempty column.
-        if results.tracks.isEmpty {
+        if results.trackItems.isEmpty {
             focus = .browse
             selectedIndex = 0
             browseIndex = consumePendingSelectionIndex(itemCount: results.browseItems.count)
         } else {
             focus = .main
-            selectedIndex = consumePendingSelectionIndex(itemCount: results.tracks.count)
+            selectedIndex = consumePendingSelectionIndex(itemCount: results.trackItems.count)
             browseIndex = 0
         }
     }
@@ -948,6 +985,7 @@ extension SearchViewModel {
     }
 
     private func showAuthenticationRequired(_ message: String) {
+        resetLibraryAccess()
         resetSelection()
         nowPlayingState = .hidden
         panelState = .authenticationRequired(message)
@@ -1110,12 +1148,13 @@ extension SearchViewModel {
         }
     }
 
-    private func fetchRecentTracks(force: Bool) {
+    private func fetchRecentTracks() {
         guard isSpotifyConfigured?() != false else {
             presentSetup(clientID: currentConfiguredClientID?() ?? "", hasSavedClientID: hasSavedClientID)
             return
         }
-        if !force, recentState.shouldSkipFetch { return }
+        if recentState == .loading { return }
+        if recentState.shouldSkipFetch, let recentReadAt, recentReadAt.duration(to: .now) < .seconds(15) { return }
 
         recentTask?.cancel()
         recentState = .loading
@@ -1123,7 +1162,7 @@ extension SearchViewModel {
         pendingSelectionOffset = 0
         recentTask = Task {
             do {
-                let items = try await apiClient.recentlyPlayedTracks(limit: 20)
+                let items = try await apiClient.recentlyPlayedTracks()
                 guard !Task.isCancelled else { return }
                 let rows = items.map { item in
                     TrackListItem(
@@ -1132,8 +1171,11 @@ extension SearchViewModel {
                         metadata: Self.relativePlayedTime(from: item.playedAt)
                     )
                 }
+                recentReadAt = .now
                 recentState = rows.isEmpty ? .empty : .loaded(rows)
-                selectedIndex = consumePendingSelectionIndex(itemCount: rows.count)
+                if activeMode == .recent {
+                    selectedIndex = consumePendingSelectionIndex(itemCount: rows.count)
+                }
             } catch {
                 guard !Task.isCancelled else { return }
                 recentState = .error(Self.libraryErrorMessage(error, fallback: "Couldn't load recent tracks."))
@@ -1180,7 +1222,9 @@ extension SearchViewModel {
                     }
                 )
                 queueState = rows.isEmpty ? .empty : .loaded(rows)
-                selectedIndex = consumePendingSelectionIndex(itemCount: rows.count)
+                if activeMode == .queue {
+                    selectedIndex = consumePendingSelectionIndex(itemCount: rows.count)
+                }
             } catch {
                 guard !Task.isCancelled else { return }
                 queueState = .error(Self.libraryErrorMessage(error, fallback: "Couldn't load the queue."))
@@ -1192,6 +1236,9 @@ extension SearchViewModel {
         guard oldValue != nowPlayingState else { return }
         switch nowPlayingState {
         case .showing(let summary):
+            if case .showing(let previous) = oldValue, previous.trackURI != summary.trackURI {
+                recentReadAt = nil
+            }
             onNowPlayingChanged?(summary)
             scheduleTrackEndRefresh(for: summary)
         case .hidden:
@@ -1223,17 +1270,23 @@ extension SearchViewModel {
     }
 
     private func checkLikedState(for uri: String?) {
-        guard let uri, uri.hasPrefix("spotify:track:"), likedTrackURIs[uri] == nil, !libraryAccessDenied else { return }
-        Task {
-            guard await apiClient.tokenGrants(SpotifyAuthManager.libraryModifyScope) != false else {
+        guard let uri, uri.hasPrefix("spotify:track:"), likedTrackURIs[uri] == nil,
+              likedChecks[uri] == nil, !libraryAccessDenied else { return }
+        likedChecks[uri] = Task {
+            defer { if !Task.isCancelled { likedChecks[uri] = nil } }
+            let granted = await apiClient.tokenGrants(SpotifyAuthManager.libraryModifyScope)
+            guard !Task.isCancelled else { return }
+            guard granted != false else {
                 libraryAccessDenied = true
                 return
             }
             do {
-                if let liked = try await apiClient.libraryContains(uris: [uri]).first {
+                if let liked = try await apiClient.libraryContains(uris: [uri]).first,
+                   !Task.isCancelled, likedTrackURIs[uri] == nil {
                     likedTrackURIs[uri] = liked
                 }
             } catch SpotifyAPIError.insufficientScope {
+                guard !Task.isCancelled else { return }
                 libraryAccessDenied = true
             } catch {
                 AppLogger.shared.log("liked-state check failed error=\(error.localizedDescription)", category: "library")
@@ -1259,11 +1312,15 @@ extension SearchViewModel {
         )
     }
 
-    private static func relativePlayedTime(from date: Date?) -> String? {
-        guard let date else { return nil }
+    private static let playedTimeFormatter: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .short
-        return "Played \(formatter.localizedString(for: date, relativeTo: Date()))"
+        return formatter
+    }()
+
+    private static func relativePlayedTime(from date: Date?) -> String? {
+        guard let date else { return nil }
+        return "Played \(playedTimeFormatter.localizedString(for: date, relativeTo: Date()))"
     }
 
     private static func libraryErrorMessage(_ error: Error, fallback: String) -> String {
@@ -1304,6 +1361,13 @@ extension SearchViewModel {
     func showNowPlayingForTesting(_ summary: NowPlayingSummary) {
         nowPlayingState = .showing(summary)
     }
+
+    func waitForReadsForTesting() async {
+        await presentationTask?.value
+        await nowPlayingTask?.value
+        await recentTask?.value
+        await queueTask?.value
+    }
 }
 #endif
 
@@ -1315,10 +1379,5 @@ private extension TrackCollectionState {
         case .idle, .error:
             return false
         }
-    }
-
-    var hasLoadedContent: Bool {
-        if case .loaded = self { return true }
-        return false
     }
 }

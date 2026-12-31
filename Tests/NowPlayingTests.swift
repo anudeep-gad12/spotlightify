@@ -2,6 +2,17 @@ import XCTest
 @testable import Spotlightify
 
 final class NowPlayingTests: XCTestCase {
+    func testDisplayUpdatesFollowSamplesAndStopWhenPausedOrFinished() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        let playing = makeSummary(progressMs: 10_500, durationMs: 20_000, isPlaying: true, sampledAt: start)
+        XCTAssertEqual(playing.nextDisplayUpdate(at: 11_500) { _ in 12_000 }, start.addingTimeInterval(1.5))
+        XCTAssertNil(playing.nextDisplayUpdate(at: 20_000) { _ in 21_000 })
+        XCTAssertNil(playing.nextDisplayUpdate(at: 20_000) { _ in 20_000 })
+        XCTAssertNil(playing.nextDisplayUpdate(at: 11_500) { _ in nil })
+        let paused = playing.with(isPlaying: false, progressMs: 10_500, sampledAt: start)
+        XCTAssertNil(paused.nextDisplayUpdate(at: 10_500) { _ in 11_000 })
+    }
+
     func testProgressAdvancesWhilePlayingAndStopsAtDuration() {
         let start = Date(timeIntervalSince1970: 1_000)
         let summary = makeSummary(progressMs: 10_000, durationMs: 20_000, isPlaying: true, sampledAt: start)

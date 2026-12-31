@@ -175,7 +175,7 @@ actor SpotifyAPIClient {
         try await get("me/player/queue")
     }
 
-    func recentlyPlayedTracks(limit: Int = 20) async throws -> [SpotifyRecentlyPlayedItem] {
+    func recentlyPlayedTracks(limit: Int = 50) async throws -> [SpotifyRecentlyPlayedItem] {
         let response: SpotifyRecentlyPlayedResponse = try await get(
             "me/player/recently-played",
             query: [URLQueryItem(name: "limit", value: String(max(1, min(limit, 50))))]

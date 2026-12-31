@@ -4,7 +4,7 @@ import SwiftUI
 
 private final class SearchPanelWindow: NSPanel {
     override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
+    override var canBecomeMain: Bool { false }
 
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         let changed = super.makeFirstResponder(responder)
@@ -22,8 +22,6 @@ private final class SearchPanelWindow: NSPanel {
 final class SearchPanelController: NSWindowController, NSWindowDelegate {
     private let environment: AppEnvironment
     private var localEventMonitor: Any?
-    private var previousFrontmostApplication: NSRunningApplication?
-    private var shouldRestorePreviousApplication = false
 
     var isVisible: Bool {
         window?.isVisible == true
@@ -39,13 +37,15 @@ final class SearchPanelController: NSWindowController, NSWindowDelegate {
                 width: SearchPanelLayout.windowWidth,
                 height: SearchPanelLayout.windowHeight
             ),
-            styleMask: [.borderless, .fullSizeContentView],
+            styleMask: [.borderless, .fullSizeContentView, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
         panel.isFloatingPanel = true
+        panel.animationBehavior = .none
+        panel.becomesKeyOnlyIfNeeded = false
         panel.level = .statusBar
-        panel.collectionBehavior = [.moveToActiveSpace, .transient]
+        panel.collectionBehavior = [.moveToActiveSpace, .transient, .canJoinAllApplications, .fullScreenAuxiliary]
         panel.isMovableByWindowBackground = false
         panel.hidesOnDeactivate = false
         panel.backgroundColor = .clear
@@ -80,40 +80,29 @@ final class SearchPanelController: NSWindowController, NSWindowDelegate {
 
     func toggle() {
         AppLogger.shared.log("toggle requested visible=\(isVisible)", category: "panel")
-        isVisible ? close() : show(capturePreviousApplication: true)
+        isVisible ? close() : show()
     }
 
-    func show(capturePreviousApplication: Bool = false) {
+    func show() {
         guard let window else { return }
         AppLogger.shared.log("show begin", category: "panel")
-        if capturePreviousApplication {
-            captureFrontmostApplicationForRestoration()
-        } else {
-            shouldRestorePreviousApplication = false
-            previousFrontmostApplication = nil
-        }
         position(window: window)
         // Catch up with the song before the panel shows, so its first frame is already right.
         environment.searchViewModel.setPresented(true)
         window.contentView?.layoutSubtreeIfNeeded()
-        NSApp.activate(ignoringOtherApps: true)
-        showWindow(nil)
+        // A nonactivating panel borrows keyboard focus without switching apps.
+        // AppKit returns it when the panel orders out, even on a rapid reopen.
         window.makeKeyAndOrderFront(nil)
         environment.searchViewModel.requestSearchFocus()
         AppLogger.shared.log("show end", category: "panel")
     }
 
     override func close() {
+        guard environment.searchViewModel.isPresented else { return }
         AppLogger.shared.log("close begin", category: "panel")
-        super.close()
-        window?.orderOut(nil)
         environment.searchViewModel.setPresented(false)
-        restorePreviousApplicationIfNeeded()
+        super.close()
         AppLogger.shared.log("close end", category: "panel")
-    }
-
-    func focusSearchField() {
-        environment.searchViewModel.requestSearchFocus()
     }
 
     func applyAppearance(_ preference: AppearancePreference) {
@@ -244,42 +233,5 @@ final class SearchPanelController: NSWindowController, NSWindowDelegate {
         let originY = screenFrame.maxY - window.frame.height - (80 - SearchPanelLayout.windowInset)
 
         window.setFrameOrigin(NSPoint(x: originX, y: originY))
-    }
-
-    private func captureFrontmostApplicationForRestoration() {
-        let ownBundleID = Bundle.main.bundleIdentifier
-        let frontmost = NSWorkspace.shared.frontmostApplication
-        if let frontmost, frontmost.bundleIdentifier != ownBundleID {
-            previousFrontmostApplication = frontmost
-            shouldRestorePreviousApplication = true
-            AppLogger.shared.log("captured previous app bundle=\(frontmost.bundleIdentifier ?? "unknown")", category: "panel")
-        } else {
-            previousFrontmostApplication = nil
-            shouldRestorePreviousApplication = false
-        }
-    }
-
-    private func restorePreviousApplicationIfNeeded() {
-        guard shouldRestorePreviousApplication else { return }
-        guard let previousFrontmostApplication else {
-            shouldRestorePreviousApplication = false
-            return
-        }
-
-        let appToRestore = previousFrontmostApplication
-        shouldRestorePreviousApplication = false
-        self.previousFrontmostApplication = nil
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            let ownBundleID = Bundle.main.bundleIdentifier
-            let currentFrontmostBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-            if let currentFrontmostBundleID, currentFrontmostBundleID != ownBundleID {
-                AppLogger.shared.log("skipped restore because another app is already frontmost", category: "panel")
-                return
-            }
-
-            let restored = appToRestore.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
-            AppLogger.shared.log("restored previous app bundle=\(appToRestore.bundleIdentifier ?? "unknown") success=\(restored)", category: "panel")
-        }
     }
 }

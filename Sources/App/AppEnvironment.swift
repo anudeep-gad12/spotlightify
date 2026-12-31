@@ -67,11 +67,9 @@ final class AppEnvironment: ObservableObject {
 
         authManager.onAuthorizationSucceeded = { [weak self] in
             AppLogger.shared.log("authorization success callback", category: "auth")
-            NSApp.activate(ignoringOtherApps: true)
             self?.searchViewModel.resetLibraryAccess()
             self?.searchViewModel.prepareForPresentation()
             self?.panelController?.show()
-            self?.searchViewModel.retrySearchIfNeeded()
         }
 
         searchViewModel.onPlayRequested = { [weak self] target, label in
@@ -166,17 +164,12 @@ final class AppEnvironment: ObservableObject {
         panelController?.toggle()
         if panelController?.isVisible == true {
             searchViewModel.prepareForPresentation()
-            panelController?.focusSearchField()
         }
     }
 
     func closePanel() {
         AppLogger.shared.log("closePanel", category: "panel")
         panelController?.close()
-    }
-
-    func focusSearchField() {
-        panelController?.focusSearchField()
     }
 
     func openSetup() {
@@ -236,10 +229,7 @@ final class AppEnvironment: ObservableObject {
             do {
                 _ = try await authManager.ensureAuthorized(forceReauthentication: true)
                 AppLogger.shared.log("loginReconnect succeeded", category: "auth")
-                searchViewModel.resetLibraryAccess()
                 searchViewModel.setInlineMessage("Spotify connected.", isError: false)
-                searchViewModel.prepareForPresentation()
-                panelController?.show()
             } catch {
                 AppLogger.shared.log("loginReconnect failed: \(error.localizedDescription)", category: "auth")
                 searchViewModel.setInlineMessage(error.localizedDescription)
@@ -320,14 +310,12 @@ final class AppEnvironment: ObservableObject {
             AppLogger.shared.log("play succeeded", category: "playback")
             searchViewModel.setInlineMessage("Playing \(label)", isError: false)
             searchViewModel.refreshNowPlaying()
-            searchViewModel.refreshQueueAfterPlaybackChange()
             searchViewModel.clearQuery()
             closePanel()
         } catch {
             AppLogger.shared.log("play failed error=\(error.localizedDescription)", category: "playback")
             searchViewModel.setInlineMessage(error.localizedDescription)
             panelController?.show()
-            focusSearchField()
         }
     }
 
@@ -342,14 +330,12 @@ final class AppEnvironment: ObservableObject {
             AppLogger.shared.log("queue succeeded count=\(uris.count)", category: "playback")
             let suffix = uris.count > 1 ? " (\(uris.count) tracks)" : ""
             searchViewModel.showTransientMessage("Queued \(label)\(suffix)")
-            searchViewModel.refreshNowPlaying()
             searchViewModel.refreshQueueAfterPlaybackChange()
             searchViewModel.clearQuery()
         } catch {
             AppLogger.shared.log("queue failed count=\(uris.count) error=\(error.localizedDescription)", category: "playback")
             searchViewModel.setInlineMessage(error.localizedDescription)
             panelController?.show()
-            focusSearchField()
         }
     }
 
@@ -382,6 +368,7 @@ final class AppEnvironment: ObservableObject {
         do {
             try clientConfigurationStore.saveClientID(trimmed)
             try authManager.clearStoredAuthorization()
+            searchViewModel.resetLibraryAccess()
             searchViewModel.hasSavedClientID = clientConfigurationStore.hasUserConfiguredClientID
             searchViewModel.setInlineMessage("Client ID saved. Connect Spotify.", isError: false)
             searchViewModel.prepareForPresentation()
@@ -396,6 +383,7 @@ final class AppEnvironment: ObservableObject {
         do {
             try clientConfigurationStore.clearClientID()
             try authManager.clearStoredAuthorization()
+            searchViewModel.resetLibraryAccess()
             searchViewModel.hasSavedClientID = false
             searchViewModel.clearNowPlaying()
             searchViewModel.setInlineMessage("Saved Spotify setup cleared.", isError: false)

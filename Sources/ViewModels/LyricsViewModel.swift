@@ -18,6 +18,7 @@ final class LyricsViewModel: ObservableObject {
     private let defaults: UserDefaults
     private static let enabledKey = "lyrics.enabled"
     private var loadedRequestID: String?
+    private var loadGeneration = 0
 
     init(client: LyricsClient, defaults: UserDefaults = .standard) {
         self.client = client
@@ -35,13 +36,17 @@ final class LyricsViewModel: ObservableObject {
     func load(_ request: LyricsRequest) async {
         if request.id == loadedRequestID {
             switch state {
-            case .loaded, .unavailable, .loading:
+            case .loaded, .unavailable:
                 return
-            case .idle, .failed:
+            case .idle, .failed, .loading:
                 break
             }
         }
 
+        // A quick reopen can replace a cancelled lookup for the same song
+        // before the old URLSession task has delivered its cancellation.
+        loadGeneration += 1
+        let generation = loadGeneration
         loadedRequestID = request.id
         state = .loading
 
@@ -52,7 +57,7 @@ final class LyricsViewModel: ObservableObject {
             result = .failure(error)
         }
 
-        guard loadedRequestID == request.id else { return }
+        guard generation == loadGeneration else { return }
         // A cancelled lookup (card closed mid-request) should retry next time, not show an error.
         guard !Task.isCancelled else {
             loadedRequestID = nil

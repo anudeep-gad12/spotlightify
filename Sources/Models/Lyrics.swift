@@ -34,6 +34,19 @@ struct Lyrics: Equatable, Sendable {
         return found
     }
 
+    // Highlight slightly early so the change reads as on time.
+    private static let leadMs = 250
+
+    func highlightedLine(at positionMs: Int) -> Int? {
+        activeLineIndex(at: positionMs + Self.leadMs)
+    }
+
+    func nextHighlightChange(after positionMs: Int) -> Int? {
+        let next = (highlightedLine(at: positionMs) ?? -1) + 1
+        guard lines.indices.contains(next), let start = lines[next].timeMs else { return nil }
+        return start - Self.leadMs
+    }
+
     /// Builds lyrics from LRCLIB fields, preferring time-synced LRC over plain text.
     static func make(synced: String?, plain: String?, instrumental: Bool) -> Lyrics? {
         if instrumental {

@@ -134,6 +134,7 @@ final class PanelSnapshotTests: XCTestCase {
                 await lyrics.load(request)
             }
         }
+        search.setPresented(true)
         return Fixture(search: search, lyrics: lyrics, appearance: appearanceStore)
     }
 
